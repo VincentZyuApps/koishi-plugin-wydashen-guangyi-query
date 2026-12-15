@@ -19,3 +19,6 @@ README.md linguist-language=Markdown linguist-detectable=true linguist-documenta
 readme.md linguist-language=Markdown linguist-detectable=true linguist-documentation=false
 *.md linguist-language=Markdown linguist-detectable=true linguist-documentation=false
 docs/**/*.md linguist-language=Markdown linguist-detectable=true linguist-documentation=false
+
+# 将 doc/scripts 下的四种语言脚本统一统计为 Shell
+doc/scripts/* linguist-language=Shell linguist-detectable=true
