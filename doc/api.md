@@ -114,7 +114,7 @@ print(
 )
 ```
 
-### 🟨 JavaScript / Node.js
+### 🟨 Node.js JavaScript
 
 ```javascript
 const base = 'https://cf-guangyi.vincentzyu233.cn'
