@@ -7,7 +7,7 @@ import { promisify } from 'util'
 import { Context } from 'koishi'
 import { parseString } from 'xml2js'
 
-import { categoryOrder } from './const'
+import { categoryOrder, mapWingCategories, permanentWingCategories } from './const'
 import type { Config } from './config'
 import { logInfo } from './logger'
 import { WingTagMap, ExtraWingTagMap } from './types'
@@ -246,9 +246,9 @@ export function extractSpiritNames(xmlData: any): Map<string, string> {
 export interface WingData {
   name: string
   collected: boolean
-  deposited: boolean
-  last_conversion: number
-  deposit_id: string
+  deposited?: boolean
+  last_conversion?: number
+  deposit_id?: string | number
 }
 
 export interface WingDisplayData extends WingData {
@@ -350,6 +350,84 @@ export function calcWingStats(wings: WingDisplayData[]) {
   const deposited = wings.filter(w => w.isFromAPI && w.name.startsWith('s_') && !w.collected).length
   const notRedeemed = wings.filter(w => !w.isFromAPI && w.name.startsWith('s_')).length
   return { total, collected, deposited, notRedeemed }
+}
+
+// ============================================================
+// 🕊️ 光翼大类分组：永久翼 / 地图翼 / 未分类
+// ============================================================
+
+export type WingKind = 'map' | 'permanent' | 'unknown'
+
+export const wingKindOrder: readonly WingKind[] = ['map', 'permanent', 'unknown']
+
+export const wingKindLabel: Record<WingKind, string> = {
+  map: '地图翼',
+  permanent: '永久翼',
+  unknown: '未分类',
+}
+
+export const wingKindEmoji: Record<WingKind, string> = {
+  map: '🗺️',
+  permanent: '👻',
+  unknown: '🏷️',
+}
+
+const permanentWingCategorySet = new Set<string>(permanentWingCategories)
+const mapWingCategorySet = new Set<string>(mapWingCategories)
+
+export function wingKindOf(wing: Pick<WingDisplayData, 'name' | 'category'>): WingKind {
+  if (wing.name.startsWith('s_')) return 'permanent'
+  if (wing.name.startsWith('l_')) return 'map'
+  if (permanentWingCategorySet.has(wing.category)) return 'permanent'
+  if (mapWingCategorySet.has(wing.category)) return 'map'
+  return 'unknown'
+}
+
+export interface WingKindStats {
+  total: number
+  collected: number
+  deposited: number
+  notRedeemed: number
+  uncollected: number
+  progress: number
+}
+
+export interface WingKindGroup {
+  kind: WingKind
+  label: string
+  emoji: string
+  categories: [string, WingDisplayData[]][]
+  stats: WingKindStats
+}
+
+export function calcWingKindStats(wings: WingDisplayData[]): WingKindStats {
+  const { total, collected, deposited, notRedeemed } = calcWingStats(wings)
+  const uncollected = Math.max(0, total - collected - deposited - notRedeemed)
+  const progress = total ? (collected / total) * 100 : 0
+  return { total, collected, deposited, notRedeemed, uncollected, progress }
+}
+
+export function groupWingsByKind(wings: WingDisplayData[]): WingKindGroup[] {
+  const byKind = new Map<WingKind, WingDisplayData[]>()
+  wings.forEach(wing => {
+    const kind = wingKindOf(wing)
+    if (!byKind.has(kind)) byKind.set(kind, [])
+    byKind.get(kind)!.push(wing)
+  })
+
+  const groups: WingKindGroup[] = []
+  for (const kind of wingKindOrder) {
+    const kindWings = byKind.get(kind)
+    if (!kindWings?.length) continue
+    groups.push({
+      kind,
+      label: wingKindLabel[kind],
+      emoji: wingKindEmoji[kind],
+      categories: groupWingsByCategory(kindWings),
+      stats: calcWingKindStats(kindWings),
+    })
+  }
+  return groups
 }
 
 export async function ensureRuntimeFonts(ctx: Context, config: Config): Promise<void> {

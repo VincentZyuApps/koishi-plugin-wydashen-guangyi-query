@@ -1,7 +1,6 @@
 import { Context } from 'koishi'
 import {} from 'koishi-plugin-puppeteer'
-import { WingMapItem, processWingData, WingDisplayData, WingData, createFontLoadError } from '../utils'
-import { categoryOrder } from '../const'
+import { WingMapItem, processWingData, WingDisplayData, WingData, createFontLoadError, calcWingStats, groupWingsByKind, WingKindGroup } from '../utils'
 import fs from 'fs'
 
 /**
@@ -68,97 +67,107 @@ function generateWingHtml(
   separateByCategory: boolean = false, containerWidth: number = 1300, viewportWidth: number = 1500,
   showPortalIcons: boolean = false, portalIconsPath: string = '', fontBase64: string = ''
 ): string {
-  // 按分类分组
-  const groupedByCategory = new Map<string, WingDisplayData[]>()
-  
-  wings.forEach(wing => {
-    if (!groupedByCategory.has(wing.category)) {
-      groupedByCategory.set(wing.category, [])
-    }
-    groupedByCategory.get(wing.category)!.push(wing)
-  })
-  
-  let wingsHtml = ''
-  
-  if (separateByCategory) {
-    // 按分类顺序排序
-    const sortedCategories: [string, WingDisplayData[]][] = []
-    
-    // 先添加已定义顺序的分类
-    for (const category of categoryOrder) {
-      if (groupedByCategory.has(category)) {
-        sortedCategories.push([category, groupedByCategory.get(category)!])
-      }
-    }
-    
-    // 再添加未在顺序中定义的分类（以防有新分类）
-    for (const [category, categoryWings] of groupedByCategory) {
-      if (!(categoryOrder as readonly string[]).includes(category)) {
-        sortedCategories.push([category, categoryWings])
-      }
-    }
-    
-    // 为每个分类生成 HTML
-    for (const [category, categoryWings] of sortedCategories) {
-      const categoryCollected = categoryWings.filter(w => w.collected).length
-      const categoryTotal = categoryWings.length
-      
-      let iconHtml = ''
-      if (showPortalIcons && portalIconsPath) {
-        const iconMap: {[key: string]: string} = {
-          '晨岛': 'chendao.png',
-          '云野': 'yunye.png',
-          '雨林': 'yulin.png',
-          '霞谷': 'xiagu.png',
-          '暮土': 'mutu.png',
-          '禁阁': 'jinge.png'
-        }
-        
-        if (iconMap[category]) {
-           const iconPath = `${portalIconsPath}/${iconMap[category]}`
-           if (fs.existsSync(iconPath)) {
-              try {
-                const iconBuf = fs.readFileSync(iconPath)
-                const iconB64 = iconBuf.toString('base64')
-                iconHtml = `<img src="data:image/png;base64,${iconB64}" class="portal-icon" />`
-              } catch (e) {
-                // ignore error
-              }
-           }
-        }
-      }
+  // 按「地图翼 → 永久翼 → 未分类」分组
+  const kindGroups = groupWingsByKind(wings)
 
-      // 添加分类标题
-      wingsHtml += `
-        <div class="category-header">
-          <div class="category-title">🏷️ ${category} ${iconHtml}</div>
-          <div class="category-stats">总数: ${categoryTotal} | 已收集: ${categoryCollected} | 进度: ${((categoryCollected / categoryTotal) * 100).toFixed(1)}%</div>
-        </div>
-      `
-      
-      // 添加该分类的光翼
-      categoryWings.forEach((wing) => {
-        wingsHtml += generateWingCardHtml(wing, wingMapManager)
-      })
+  const formatKindSummaryHtml = (group: WingKindGroup): string => {
+    const s = group.stats
+    const progress = s.progress.toFixed(1)
+    if (group.kind === 'map') {
+      return `已收集 <b>${s.collected}/${s.total}</b> · 未收集 <b>${s.uncollected}</b> · 进度 <b>${progress}%</b>`
     }
-  } else {
-    // 不分类，直接显示所有光翼
-    wingsHtml = wings.map(wing => generateWingCardHtml(wing, wingMapManager)).join('')
+    if (group.kind === 'permanent') {
+      return `已收集 <b>${s.collected}/${s.total}</b> · 已存放 <b>${s.deposited}</b> · 未兑换 <b>${s.notRedeemed}</b> · 进度 <b>${progress}%</b>`
+    }
+    return `已收集 <b>${s.collected}/${s.total}</b> · 进度 <b>${progress}%</b>`
   }
-  
-  const totalWings = wings.length
-  const collectedWings = wings.filter(w => w.collected).length
-  
-  // 已存放 = API返回 + s_开头 + 未收集
-  const depositedWings = wings.filter(w => 
-    w.isFromAPI && w.name.startsWith('s_') && !w.collected
-  ).length
-  
-  // 未兑换 = API未返回 + s_开头
-  const notRedeemedWings = wings.filter(w => 
-    !w.isFromAPI && w.name.startsWith('s_')
-  ).length
-  
+
+  const formatKindHeaderStats = (group: WingKindGroup): string => {
+    const s = group.stats
+    const progress = s.progress.toFixed(1)
+    if (group.kind === 'map') {
+      return `总数: ${s.total} | 已收集: ${s.collected} | 未收集: ${s.uncollected} | 进度: ${progress}%`
+    }
+    if (group.kind === 'permanent') {
+      return `总数: ${s.total} | 已收集: ${s.collected} | 已存放: ${s.deposited} | 未兑换: ${s.notRedeemed} | 进度: ${progress}%`
+    }
+    return `总数: ${s.total} | 已收集: ${s.collected} | 进度: ${progress}%`
+  }
+
+  const iconMap: {[key: string]: string} = {
+    '晨岛': 'chendao.png',
+    '云野': 'yunye.png',
+    '雨林': 'yulin.png',
+    '霞谷': 'xiagu.png',
+    '暮土': 'mutu.png',
+    '禁阁': 'jinge.png'
+  }
+
+  const buildCategoryHtml = (category: string, categoryWings: WingDisplayData[]): string => {
+    const categoryCollected = categoryWings.filter(w => w.collected).length
+    const categoryTotal = categoryWings.length
+
+    let iconHtml = ''
+    if (showPortalIcons && portalIconsPath) {
+      if (iconMap[category]) {
+        const iconPath = `${portalIconsPath}/${iconMap[category]}`
+        if (fs.existsSync(iconPath)) {
+          try {
+            const iconBuf = fs.readFileSync(iconPath)
+            const iconB64 = iconBuf.toString('base64')
+            iconHtml = `<img src="data:image/png;base64,${iconB64}" class="portal-icon" />`
+          } catch (e) {
+            // ignore error
+          }
+        }
+      }
+    }
+
+    let html = `
+      <div class="category-header">
+        <div class="category-title">🏷️ ${category} ${iconHtml}</div>
+        <div class="category-stats">总数: ${categoryTotal} | 已收集: ${categoryCollected} | 进度: ${((categoryCollected / categoryTotal) * 100).toFixed(1)}%</div>
+      </div>
+    `
+    categoryWings.forEach((wing) => {
+      html += generateWingCardHtml(wing, wingMapManager)
+    })
+    return html
+  }
+
+  const kindSummaryHtml = kindGroups.map(group => `
+      <div class="kind-summary-item kind-${group.kind}">
+        <div class="kind-summary-title">${group.emoji} ${group.label}</div>
+        <div class="kind-summary-stats">${formatKindSummaryHtml(group)}</div>
+      </div>
+  `).join('')
+
+  const wingsHtml = kindGroups.map(group => {
+    const bodyHtml = separateByCategory
+      ? group.categories.map(([category, categoryWings]) => buildCategoryHtml(category, categoryWings)).join('')
+      : group.categories.flatMap(([, categoryWings]) => categoryWings)
+          .map(wing => generateWingCardHtml(wing, wingMapManager)).join('')
+
+    return `
+      <div class="kind-section kind-${group.kind}">
+        <div class="kind-header">
+          <div class="kind-title">${group.emoji} ${group.label}</div>
+          <div class="kind-stats">${formatKindHeaderStats(group)}</div>
+        </div>
+        <div class="wings-grid">
+          ${bodyHtml}
+        </div>
+      </div>
+    `
+  }).join('')
+
+  const {
+    total: totalWings,
+    collected: collectedWings,
+    deposited: depositedWings,
+    notRedeemed: notRedeemedWings
+  } = calcWingStats(wings)
+
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -272,6 +281,70 @@ function generateWingHtml(
         0 3px 15px rgba(74, 93, 201, 0.5);
     }
     
+    .wing-kind-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin-bottom: 15px;
+    }
+    
+    .kind-summary-item {
+      background: rgba(255, 255, 255, 0.13);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-radius: 15px;
+      padding: 12px 18px;
+      border: 2px solid rgba(102, 126, 234, 0.35);
+      box-shadow: 0 4px 16px rgba(31, 38, 135, 0.15);
+    }
+    
+    .kind-summary-item.kind-map {
+      border-color: rgba(43, 127, 184, 0.45);
+    }
+    
+    .kind-summary-item.kind-permanent {
+      border-color: rgba(123, 79, 201, 0.45);
+    }
+    
+    .kind-summary-title {
+      font-size: 24px;
+      font-weight: 900;
+      color: #4a5dc9;
+      margin-bottom: 4px;
+      line-height: 1.2;
+      text-shadow: 
+        -1px -1px 0 #fff,
+        1px -1px 0 #fff,
+        -1px 1px 0 #fff,
+        1px 1px 0 #fff,
+        0 0 8px rgba(255, 255, 255, 0.8);
+    }
+    
+    .kind-summary-item.kind-map .kind-summary-title {
+      color: #2b7fb8;
+    }
+    
+    .kind-summary-item.kind-permanent .kind-summary-title {
+      color: #6a3bd6;
+    }
+    
+    .kind-summary-stats {
+      font-size: 19px;
+      font-weight: 700;
+      color: #2c3e50;
+      line-height: 1.35;
+      text-shadow: 
+        -1px -1px 0 #fff,
+        1px -1px 0 #fff,
+        -1px 1px 0 #fff,
+        1px 1px 0 #fff,
+        0 0 6px rgba(255, 255, 255, 0.8);
+    }
+    
+    .kind-summary-stats b {
+      color: #4a5dc9;
+    }
+    
     .wings-container {
       background: rgba(255, 255, 255, 0.13);
       backdrop-filter: blur(10px);
@@ -280,6 +353,83 @@ function generateWingHtml(
       padding: 20px;
       box-shadow: 0 4px 16px rgba(31, 38, 135, 0.15);
       border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    
+    .kind-section {
+      margin-bottom: 18px;
+    }
+    
+    .kind-section:last-child {
+      margin-bottom: 0;
+    }
+    
+    .kind-header {
+      background: linear-gradient(135deg, rgba(43, 127, 184, 0.16), rgba(102, 126, 234, 0.16));
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-radius: 12px;
+      padding: 9px 20px;
+      margin-bottom: 10px;
+      border: 2px solid rgba(43, 127, 184, 0.45);
+      box-shadow: 0 2px 10px rgba(43, 127, 184, 0.15);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+    }
+    
+    .kind-section.kind-permanent .kind-header {
+      background: linear-gradient(135deg, rgba(123, 79, 201, 0.16), rgba(156, 39, 176, 0.12));
+      border-color: rgba(123, 79, 201, 0.45);
+    }
+    
+    .kind-section.kind-unknown .kind-header {
+      background: linear-gradient(135deg, rgba(120, 124, 134, 0.15), rgba(150, 154, 164, 0.12));
+      border-color: rgba(120, 124, 134, 0.4);
+    }
+    
+    .kind-title {
+      font-size: 36px;
+      font-weight: 900;
+      color: #2b7fb8;
+      text-shadow: 
+        -2px -2px 0 #fff,
+        2px -2px 0 #fff,
+        -2px 2px 0 #fff,
+        2px 2px 0 #fff,
+        0 0 12px rgba(255, 255, 255, 0.9),
+        0 3px 15px rgba(43, 127, 184, 0.4);
+      display: flex;
+      align-items: center;
+    }
+    
+    .kind-section.kind-permanent .kind-title {
+      color: #6a3bd6;
+      text-shadow: 
+        -2px -2px 0 #fff,
+        2px -2px 0 #fff,
+        -2px 2px 0 #fff,
+        2px 2px 0 #fff,
+        0 0 12px rgba(255, 255, 255, 0.9),
+        0 3px 15px rgba(106, 59, 214, 0.4);
+    }
+    
+    .kind-section.kind-unknown .kind-title {
+      color: #5a5f6a;
+    }
+    
+    .kind-stats {
+      font-size: 21px;
+      color: #2c3e50;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      text-shadow: 
+        -1px -1px 0 #fff,
+        1px -1px 0 #fff,
+        -1px 1px 0 #fff,
+        1px 1px 0 #fff,
+        0 0 8px rgba(255, 255, 255, 0.9);
     }
     
     .wings-grid {
@@ -573,11 +723,13 @@ function generateWingHtml(
       </div>
       <div class="role-id">角色ID: ${roleId}</div>
     </div>
+
+    <div class="wing-kind-summary">
+      ${kindSummaryHtml}
+    </div>
     
     <div class="wings-container">
-      <div class="wings-grid">
-        ${wingsHtml}
-      </div>
+      ${wingsHtml}
     </div>
   </div>
 </body>

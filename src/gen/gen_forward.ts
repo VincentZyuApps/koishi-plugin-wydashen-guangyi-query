@@ -1,5 +1,16 @@
-import { WingMapItem, processWingData, WingDisplayData, WingData } from '../utils'
-import { categoryOrder } from '../const'
+import { WingMapItem, processWingData, WingData, calcWingStats, groupWingsByKind, WingKindGroup } from '../utils'
+
+function formatKindSummary(group: WingKindGroup): string {
+  const s = group.stats
+  const progress = s.progress.toFixed(1)
+  if (group.kind === 'map') {
+    return `已收集 ${s.collected}/${s.total} | 未收集 ${s.uncollected} | 进度 ${progress}%`
+  }
+  if (group.kind === 'permanent') {
+    return `已收集 ${s.collected}/${s.total} | 已存放 ${s.deposited} | 未兑换 ${s.notRedeemed} | 进度 ${progress}%`
+  }
+  return `已收集 ${s.collected}/${s.total} | 进度 ${progress}%`
+}
 
 /**
  * 生成光翼查询结果的合并转发消息
@@ -13,27 +24,16 @@ export function generateWingForward(
 ): string {
   // 处理光翼数据
   const processedWings = processWingData(wingBuffs, wingTagMap)
-  
-  const totalWings = processedWings.length
-  const collectedWings = processedWings.filter(w => w.collected).length
-  
-  // 已存放 = API返回 + s_开头 + 未收集
-  const depositedWings = processedWings.filter(w => 
-    w.isFromAPI && w.name.startsWith('s_') && !w.collected
-  ).length
-  
-  // 未兑换 = API未返回 + s_开头
-  const notRedeemedWings = processedWings.filter(w => 
-    !w.isFromAPI && w.name.startsWith('s_')
-  ).length
-  
-  // 未收集（地图光翼）
+  const stats = calcWingStats(processedWings)
+  const kindGroups = groupWingsByKind(processedWings)
+
+  // 未收集（地图光翼，沿用原有口径）
   const uncollectedWings = processedWings.filter(w =>
     !w.isFromAPI && !w.name.startsWith('s_')
   ).length
-  
+
   let messages = ''
-  
+
   // Helper to add a message block with author
   const addMessageBlock = (authorId: string | undefined, authorName: string, content: string) => {
     messages += `
@@ -42,7 +42,7 @@ export function generateWingForward(
         ${content}
       </message>`
   }
-  
+
   // 第一条消息：基本信息和统计
   addMessageBlock(
     undefined,
@@ -51,111 +51,76 @@ export function generateWingForward(
       `⏰ 当前时间: \t ${new Date().toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}`,
       `========= 📊 查询信息 📊 =========`,
       `🆔 角色ID: \t ${roleId}`,
-      `🔢 总光翼数: \t ${totalWings}`,
-      `✅ 已收集: \t ${collectedWings}`,
-      `📦 已存放: \t ${depositedWings}`,
-      `🔒 未兑换: \t ${notRedeemedWings}`,
-      `❌ 未收集: \t ${uncollectedWings}`
+      `🔢 总光翼数: \t ${stats.total}`,
+      `✅ 已收集: \t ${stats.collected}`,
+      `📦 已存放: \t ${stats.deposited}`,
+      `🔒 未兑换: \t ${stats.notRedeemed}`,
+      `❌ 未收集: \t ${uncollectedWings}`,
+      ...kindGroups.map(group => `${group.emoji} ${group.label}: \t ${formatKindSummary(group)}`)
     ].join('\n')
   )
-  
-  // 按分类分组
-  const groupedByCategory = new Map<string, WingDisplayData[]>()
-  
-  processedWings.forEach(wing => {
-    if (!groupedByCategory.has(wing.category)) {
-      groupedByCategory.set(wing.category, [])
-    }
-    groupedByCategory.get(wing.category)!.push(wing)
-  })
-  
-  // 按照自定义顺序排序分类
-  const sortedCategories: [string, WingDisplayData[]][] = []
-  
-  // 先添加已定义顺序的分类
-  for (const category of categoryOrder) {
-    if (groupedByCategory.has(category)) {
-      sortedCategories.push([category, groupedByCategory.get(category)!])
-    }
-  }
-  
-  // 再添加未在顺序中定义的分类（以防有新分类）
-  for (const [category, wings] of groupedByCategory) {
-    if (!(categoryOrder as readonly string[]).includes(category)) {
-      sortedCategories.push([category, wings])
-    }
-  }
-  
-  // 为每个分类生成消息
-  let categoryIndex = 1
-  let msgBlockCnt = 0
-  
-  for (const [category, wings] of sortedCategories) {
-    const categoryCollected = wings.filter(w => w.collected).length
-    const categoryTotal = wings.length
 
-    const catrgoryOverview = [
-        `━━━━━ 🏷️ ${category} ━━━━━`,
-        `🔢 总数: ${categoryTotal} | ✅ 已收集: ${categoryCollected}`,
-        `📊 收集进度: ${((categoryCollected / categoryTotal) * 100).toFixed(1)}%`,
-        `\n`
-      ].join('\n')
-    
-    // 将当前分类的光翼分批，每50个一条消息
-    const batchSize = 50
-    for (let i = 0; i < wings.length; i += batchSize) {
-      const batch = wings.slice(i, i + batchSize)
-      const batchNumber = Math.floor(i / batchSize) + 1
-      const totalBatches = Math.ceil(wings.length / batchSize)
-      
-      const batchContent = batch.map((wing, idx) => {
-        const isSpirit = wing.name.startsWith('s_')
-        let statusIcon: string
-        let statusText: string
-        
-        if (wing.collected) {
-          statusIcon = '✅已收集'
-          statusText = '✨已收集'
-        } else if (wing.isFromAPI && isSpirit) {
-          statusIcon = '📦已存放'
-          statusText = '📦已存放'
-        } else if (!wing.isFromAPI && isSpirit) {
-          statusIcon = '🔒未兑换'
-          statusText = '🔒未兑换'
-        } else {
-          statusIcon = '❌未收集'
-          statusText = '❌未收集'
-        }
-        
-        const subCategoryDisplay = wing.subCategory ? ` 📍[${wing.subCategory}]` : ''
-        const spiritName = isSpirit && wingMapManager?.getSpiritName(wing.name)
-          ? ` (👤${wingMapManager.getSpiritName(wing.name)})`
-          : !isSpirit ? ' (🗺️地图)' : ''
-        
-        // return `${i + idx + 1}. [${statusIcon}] ${wing.name}${spiritName}${subCategoryDisplay} - ${statusText}`
-        return `${i + idx + 1}. [${statusIcon}] ${wing.name}${spiritName}${subCategoryDisplay}`
+  // 为每个分组、每个分类生成消息
+  for (const group of kindGroups) {
+    for (const [category, wings] of group.categories) {
+      const categoryCollected = wings.filter(w => w.collected).length
+      const categoryTotal = wings.length
 
-      }).join('\n')
-      
-      const authorName = totalBatches > 1 
-        ? `${category} (${batchNumber}/${totalBatches})`
-        : category
-      
-      addMessageBlock(
-        undefined,
-        authorName,
-        catrgoryOverview + batchContent
-      )
-      onMessageBlockDebug?.((catrgoryOverview + batchContent).slice(0, 100))
-      msgBlockCnt++;
-    //   if ( msgBlockCnt >=18 ) break;
+      const catrgoryOverview = [
+          `━━━━━ ${group.emoji} ${group.label} · 🏷️ ${category} ━━━━━`,
+          `🔢 总数: ${categoryTotal} | ✅ 已收集: ${categoryCollected}`,
+          `📊 收集进度: ${((categoryCollected / categoryTotal) * 100).toFixed(1)}%`,
+          `\n`
+        ].join('\n')
+
+      // 将当前分类的光翼分批，每50个一条消息
+      const batchSize = 50
+      for (let i = 0; i < wings.length; i += batchSize) {
+        const batch = wings.slice(i, i + batchSize)
+        const batchNumber = Math.floor(i / batchSize) + 1
+        const totalBatches = Math.ceil(wings.length / batchSize)
+
+        const batchContent = batch.map((wing, idx) => {
+          const isSpirit = wing.name.startsWith('s_')
+          let statusIcon: string
+          let statusText: string
+
+          if (wing.collected) {
+            statusIcon = '✅已收集'
+            statusText = '✨已收集'
+          } else if (wing.isFromAPI && isSpirit) {
+            statusIcon = '📦已存放'
+            statusText = '📦已存放'
+          } else if (!wing.isFromAPI && isSpirit) {
+            statusIcon = '🔒未兑换'
+            statusText = '🔒未兑换'
+          } else {
+            statusIcon = '❌未收集'
+            statusText = '❌未收集'
+          }
+
+          const subCategoryDisplay = wing.subCategory ? ` 📍[${wing.subCategory}]` : ''
+          const spiritName = isSpirit && wingMapManager?.getSpiritName(wing.name)
+            ? ` (👤${wingMapManager.getSpiritName(wing.name)})`
+            : !isSpirit ? ' (🗺️地图)' : ''
+
+          return `${i + idx + 1}. [${statusIcon}] ${wing.name}${spiritName}${subCategoryDisplay}`
+        }).join('\n')
+
+        const authorName = totalBatches > 1
+          ? `${group.emoji} ${group.label} · ${category} (${batchNumber}/${totalBatches})`
+          : `${group.emoji} ${group.label} · ${category}`
+
+        addMessageBlock(
+          undefined,
+          authorName,
+          catrgoryOverview + batchContent
+        )
+        onMessageBlockDebug?.((catrgoryOverview + batchContent).slice(0, 100))
+      }
     }
-    
-    // if ( msgBlockCnt >=18 ) break;
-    categoryIndex++;
-    // if ( categoryIndex >= 11 ) break;
   }
-  
+
   // 最后一条消息：总结
   addMessageBlock(
     undefined,
@@ -169,10 +134,11 @@ export function generateWingForward(
       `✅ 已收集 - 光翼在斗篷上`,
       `📦 已存放 - 永久翼已拿到但未装备`,
       `🔒 未兑换 - 永久翼未兑换`,
-      `❌ 未收集 - 地图光翼未解锁`
+      `❌ 未收集 - 地图光翼未解锁`,
+      `🗺️ 地图翼只有「已收集 / 未收集」两种状态`
     ].join('\n')
   )
-  
+
   // 返回完整的合并转发消息
   return `<message forward>\n${messages}\n</message>`
 }
