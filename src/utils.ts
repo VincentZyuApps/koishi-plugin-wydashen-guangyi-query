@@ -368,7 +368,7 @@ export const wingKindLabel: Record<WingKind, string> = {
 
 export const wingKindEmoji: Record<WingKind, string> = {
   map: '🗺️',
-  permanent: '👻',
+  permanent: '🪔',
   unknown: '🏷️',
 }
 

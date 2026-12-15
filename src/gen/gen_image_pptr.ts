@@ -167,6 +167,7 @@ function generateWingHtml(
     deposited: depositedWings,
     notRedeemed: notRedeemedWings
   } = calcWingStats(wings)
+  const uncollectedWings = kindGroups.reduce((sum, group) => sum + group.stats.uncollected, 0)
 
   return `<!DOCTYPE html>
 <html>
@@ -239,7 +240,7 @@ function generateWingHtml(
     
     .stats {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 12px;
     }
     
@@ -719,6 +720,10 @@ function generateWingHtml(
         <div class="stat-item">
           <div class="stat-label">未兑换</div>
           <div class="stat-value">${notRedeemedWings}</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">未收集</div>
+          <div class="stat-value">${uncollectedWings}</div>
         </div>
       </div>
       <div class="role-id">角色ID: ${roleId}</div>

@@ -45,10 +45,10 @@ export function generateWingText(
   output += `❌ 未收集 (Uncollected): \t\t${uncollectedWings}\n`
 
   // 分组概览（放在正文前，避免被 textMaxLength 截断）
+  output += `\n----- 🗺️🪔 分组进度 (Group Progress) -----\n`
   for (const group of kindGroups) {
     output += `${group.emoji} ${group.label}: \t${formatKindSummary(group)}\n`
   }
-  output += `\n`
 
   // 按「地图翼 → 永久翼 → 未分类」分组输出，组内保留原分类顺序
   let categoryIndex = 1
