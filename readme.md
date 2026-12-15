@@ -51,12 +51,14 @@
 | `刷新光翼` | 手动刷新光翼映射数据 |
 
 ### 查询光翼 \<玩家id\>
-> 返回结果
-![doc/images/preview/gen_image_pptr.short.png](https://cdn.jsdelivr.net/gh/VincentZyuApps/koishi-plugin-wydashen-guangyi-query@main/doc/images/preview/gen_image_pptr.short.png)
+> 返回结果（示例）：仅展示顶部 20% 高度，点击图片可跳转 GitHub 查看全图
+
+[![doc/images/preview/gen_image_pptr.short.png](https://cdn.jsdelivr.net/gh/VincentZyuApps/koishi-plugin-wydashen-guangyi-query@main/doc/images/preview/gen_image_pptr.short.png)](https://github.com/VincentZyuApps/koishi-plugin-wydashen-guangyi-query/blob/main/doc/images/preview/gen_image_pptr.png)
 
 ### 查询光翼-canvas \<玩家id\>
-> 返回结果（示例）
-![doc/images/preview/gen_image_canvas.short.png](https://cdn.jsdelivr.net/gh/VincentZyuApps/koishi-plugin-wydashen-guangyi-query@main/doc/images/preview/gen_image_canvas.short.png)
+> 返回结果（示例）：仅展示顶部 20% 高度，点击图片可跳转 GitHub 查看全图
+
+[![doc/images/preview/gen_image_canvas.short.png](https://cdn.jsdelivr.net/gh/VincentZyuApps/koishi-plugin-wydashen-guangyi-query@main/doc/images/preview/gen_image_canvas.short.png)](https://github.com/VincentZyuApps/koishi-plugin-wydashen-guangyi-query/blob/main/doc/images/preview/gen_image_canvas.png)
 
 ### 查询光翼-forward \<玩家id\>
 > 返回结果（示例）
