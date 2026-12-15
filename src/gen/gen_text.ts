@@ -45,7 +45,7 @@ export function generateWingText(
   output += `❌ 未收集 (Uncollected): \t\t${uncollectedWings}\n`
 
   // 分组概览（放在正文前，避免被 textMaxLength 截断）
-  output += `\n----- 🗺️🪔 分组进度 (Group Progress) -----\n`
+  output += `\n----- 🗺️🔥 分组进度 (Group Progress) -----\n`
   for (const group of kindGroups) {
     output += `${group.emoji} ${group.label}: \t${formatKindSummary(group)}\n`
   }

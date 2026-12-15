@@ -54,7 +54,7 @@ export function generateWingForward(
       `📦 已存放: \t ${stats.deposited}`,
       `🔒 未兑换: \t ${stats.notRedeemed}`,
       `❌ 未收集: \t ${uncollectedWings}`,
-      `========= 🗺️🪔 分组进度 🪔🗺️ =========`,
+      `========= 🗺️🔥 分组进度 🔥🗺️ =========`,
       ...kindGroups.map(group => `${group.emoji} ${group.label}: \t ${formatKindSummary(group)}`)
     ].join('\n')
   )
