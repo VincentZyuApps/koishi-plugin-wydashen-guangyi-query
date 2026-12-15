@@ -5,6 +5,14 @@ import { logInfo } from '../logger'
 import type { WingMapManager } from '../utils'
 
 export function registerTextCommand(ctx: Context, config: Config, wingMapManager: WingMapManager) {
+  const imageCommands = [
+    config.enableImagePptrCommand ? config.pptrCommandName : '',
+    config.enableCanvasCommand ? config.canvasCommandName : '',
+  ].filter(Boolean)
+  const lengthWarning = imageCommands.length
+    ? `⚠️ 提示：内容有可能超出聊天平台长度限制，建议使用出图指令：${imageCommands.join(' / ')}\n`
+    : '⚠️ 提示：内容有可能超出聊天平台长度限制。\n'
+
   ctx.command(config.textCommandName + ' <skyPlayerId:string>')
     .alias('aqgt')
     .alias('awa_query_guangyi_text')
@@ -53,7 +61,7 @@ export function registerTextCommand(ctx: Context, config: Config, wingMapManager
 
         const textResult = generateWingText(skyPlayerId, wingData.wing_buffs, wingMapManager.getWingMap(), wingMapManager)
 
-        await session.send(`${h.quote(session.messageId)}${textResult.slice(0, config.textMaxLength)}`);
+        await session.send(`${h.quote(session.messageId)}${lengthWarning}${textResult.slice(0, config.textMaxLength)}`);
         return;
       } catch (error) {
         logInfo(ctx, config, `❌ 文字模式查询光翼失败: ${error}`)
