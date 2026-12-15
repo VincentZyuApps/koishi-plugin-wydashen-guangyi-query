@@ -60,8 +60,12 @@ export function registerTextCommand(ctx: Context, config: Config, wingMapManager
         logInfo(ctx, config, '', `文字模式已获取光翼数据: skyPlayerId=${skyPlayerId}, count=${wingData.wing_buffs.length}`)
 
         const textResult = generateWingText(skyPlayerId, wingData.wing_buffs, wingMapManager.getWingMap(), wingMapManager)
+        const omittedLength = Math.max(0, textResult.length - config.textMaxLength)
+        const truncatedNotice = omittedLength > 0
+          ? `\n\n⚠️ 提示：内容超出设定的最大长度 ${config.textMaxLength} 字，已省略 ${omittedLength} 字。`
+          : ''
 
-        await session.send(`${h.quote(session.messageId)}${lengthWarning}${textResult.slice(0, config.textMaxLength)}`);
+        await session.send(`${h.quote(session.messageId)}${lengthWarning}${textResult.slice(0, config.textMaxLength)}${truncatedNotice}`);
         return;
       } catch (error) {
         logInfo(ctx, config, `❌ 文字模式查询光翼失败: ${error}`)
