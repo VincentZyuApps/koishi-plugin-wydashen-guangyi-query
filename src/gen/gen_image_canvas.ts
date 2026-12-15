@@ -62,7 +62,8 @@ const themes = {
 
 type Theme = typeof themes.light
 
-const CARDS_PER_ROW = 5
+const MAX_CARDS_PER_ROW = 5
+const MIN_CARD_WIDTH = 160
 const GAP_X = 8
 const GAP_Y = 8
 const CARD_H = 90
@@ -320,23 +321,28 @@ function drawCategoryHeader(
   return h
 }
 
-function drawCardGrid(ctx: SKRSContext2D, wings: WingDisplayData[], t: Theme, dark: boolean, x: number, y: number, w: number, getSpiritName: (name: string) => string | undefined) {
-  const cardW = (w - (CARDS_PER_ROW - 1) * GAP_X) / CARDS_PER_ROW
+function cardsPerRowFor(gridW: number): number {
+  const cols = Math.floor((gridW + GAP_X) / (MIN_CARD_WIDTH + GAP_X))
+  return Math.max(2, Math.min(MAX_CARDS_PER_ROW, cols))
+}
+
+function drawCardGrid(ctx: SKRSContext2D, wings: WingDisplayData[], t: Theme, dark: boolean, x: number, y: number, w: number, cardsPerRow: number, getSpiritName: (name: string) => string | undefined) {
+  const cardW = (w - (cardsPerRow - 1) * GAP_X) / cardsPerRow
 
   wings.forEach((wing, i) => {
-    const row = Math.floor(i / CARDS_PER_ROW)
-    const col = i % CARDS_PER_ROW
+    const row = Math.floor(i / cardsPerRow)
+    const col = i % cardsPerRow
     const cx = x + col * (cardW + GAP_X)
     const cy = y + row * (CARD_H + GAP_Y)
     drawCard(ctx, wing, t, dark, cx, cy, cardW, CARD_H, getSpiritName)
   })
 
-  return Math.ceil(wings.length / CARDS_PER_ROW) * (CARD_H + GAP_Y) - GAP_Y
+  return Math.ceil(wings.length / cardsPerRow) * (CARD_H + GAP_Y) - GAP_Y
 }
 
-function gridHeight(count: number): number {
+function gridHeight(count: number, cardsPerRow: number): number {
   if (count <= 0) return 0
-  return Math.ceil(count / CARDS_PER_ROW) * (CARD_H + GAP_Y) - GAP_Y
+  return Math.ceil(count / cardsPerRow) * (CARD_H + GAP_Y) - GAP_Y
 }
 
 function kindAccentOf(kind: WingKindGroup['kind'], t: Theme): string {
@@ -392,17 +398,17 @@ interface KindLayout {
   height: number
 }
 
-function computeKindLayouts(groups: WingKindGroup[], separateByCategory: boolean): KindLayout[] {
+function computeKindLayouts(groups: WingKindGroup[], separateByCategory: boolean, cardsPerRow: number): KindLayout[] {
   return groups.map(group => {
     let bodyH = 0
     if (separateByCategory) {
       group.categories.forEach(([, wings], idx) => {
-        const sectionH = CATEGORY_HEADER_H + CATEGORY_HEADER_GAP + gridHeight(wings.length)
+        const sectionH = CATEGORY_HEADER_H + CATEGORY_HEADER_GAP + gridHeight(wings.length, cardsPerRow)
         bodyH += sectionH + (idx > 0 ? CATEGORY_SECTION_GAP : 0)
       })
     } else {
       const total = group.categories.reduce((sum, [, wings]) => sum + wings.length, 0)
-      bodyH = gridHeight(total) + FLAT_GRID_PADDING * 2
+      bodyH = gridHeight(total, cardsPerRow) + FLAT_GRID_PADDING * 2
     }
     return {
       group,
@@ -421,6 +427,7 @@ async function drawKindSection(
   w: number,
   layout: KindLayout,
   separateByCategory: boolean,
+  cardsPerRow: number,
   showPortalIcons: boolean,
   portalIconsPath: string,
   getSpiritName: (name: string) => string | undefined,
@@ -449,8 +456,8 @@ async function drawKindSection(
       }
 
       drawCategoryHeader(ctx, t, dark, x, catY, w, category, wings.length, collected, portalIcon, onInfo)
-      drawCardGrid(ctx, wings, t, dark, x, catY + CATEGORY_HEADER_H + CATEGORY_HEADER_GAP, w, getSpiritName)
-      catY += CATEGORY_HEADER_H + CATEGORY_HEADER_GAP + gridHeight(wings.length)
+      drawCardGrid(ctx, wings, t, dark, x, catY + CATEGORY_HEADER_H + CATEGORY_HEADER_GAP, w, cardsPerRow, getSpiritName)
+      catY += CATEGORY_HEADER_H + CATEGORY_HEADER_GAP + gridHeight(wings.length, cardsPerRow)
       if (i < group.categories.length - 1) catY += CATEGORY_SECTION_GAP
     }
   } else {
@@ -464,6 +471,7 @@ async function drawKindSection(
       x + FLAT_GRID_PADDING,
       bodyY + FLAT_GRID_PADDING,
       w - FLAT_GRID_PADDING * 2,
+      cardsPerRow,
       getSpiritName,
     )
   }
@@ -498,10 +506,12 @@ export async function renderWingCanvas(
   const processedWings = processWingData(wingBuffs, wingTagMap)
   const stats = calcWingStats(processedWings)
   const kindGroups = groupWingsByKind(processedWings)
-  const kindLayouts = computeKindLayouts(kindGroups, separateByCategory)
 
   const padding = 20
   const innerW = width - padding * 2
+  const cardsPerRow = cardsPerRowFor(innerW)
+  const kindLayouts = computeKindLayouts(kindGroups, separateByCategory, cardsPerRow)
+
   const headerH = 170
   const headerGap = 16
 
@@ -541,6 +551,7 @@ export async function renderWingCanvas(
       innerW,
       layout,
       separateByCategory,
+      cardsPerRow,
       showPortalIcons,
       portalIconsPath,
       getSpiritName,

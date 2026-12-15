@@ -27,10 +27,8 @@ export function generateWingForward(
   const stats = calcWingStats(processedWings)
   const kindGroups = groupWingsByKind(processedWings)
 
-  // 未收集（地图光翼，沿用原有口径）
-  const uncollectedWings = processedWings.filter(w =>
-    !w.isFromAPI && !w.name.startsWith('s_')
-  ).length
+  // 未收集（与分组统计口径一致）
+  const uncollectedWings = kindGroups.reduce((sum, group) => sum + group.stats.uncollected, 0)
 
   let messages = ''
 
