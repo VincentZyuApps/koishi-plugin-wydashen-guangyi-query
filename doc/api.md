@@ -161,7 +161,7 @@ curl.exe -s "%base%/queryGuangyi?id=380594330"
 curl.exe -s "%base%/queryCbgInv?id=37ec67d8-b55b-4cb3-b124-b20b67a98a10"
 ```
 
-### 🪟 Windows PowerShell 原生 Cmdlet（`Invoke-RestMethod` / `Invoke-WebRequest`）
+### 🪟 Windows PowerShell Native Cmdlet（`Invoke-RestMethod` / `Invoke-WebRequest`）
 
 ```powershell
 $base = "https://cf-guangyi.vincentzyu233.cn"
