@@ -129,7 +129,7 @@ for (const url of [
 }
 ```
 
-### 🌐 cURL
+### 🌐 Linux Bash cURL
 
 ```bash
 base="https://cf-guangyi.vincentzyu233.cn"
@@ -137,6 +137,42 @@ base="https://cf-guangyi.vincentzyu233.cn"
 curl -s "$base/checkHealth" | jq
 curl -s "$base/queryGuangyi?id=380594330" | jq
 curl -s "$base/queryCbgInv?id=37ec67d8-b55b-4cb3-b124-b20b67a98a10" | jq
+```
+
+### 🪟 Windows PowerShell cURL（`curl.exe`）
+
+> PowerShell 中直接执行 `curl` 可能会命中 `Invoke-WebRequest` 别名，显式使用 `curl.exe` 才是原生 cURL。
+
+```powershell
+$base = "https://cf-guangyi.vincentzyu233.cn"
+
+curl.exe -s "$base/checkHealth" | ConvertFrom-Json | ConvertTo-Json -Depth 5
+curl.exe -s "$base/queryGuangyi?id=380594330" | ConvertFrom-Json | ConvertTo-Json -Depth 5
+curl.exe -s "$base/queryCbgInv?id=37ec67d8-b55b-4cb3-b124-b20b67a98a10" | ConvertFrom-Json | ConvertTo-Json -Depth 5
+```
+
+### 🪟 Windows CMD cURL（`curl.exe`）
+
+```cmd
+set "base=https://cf-guangyi.vincentzyu233.cn"
+
+curl.exe -s "%base%/checkHealth"
+curl.exe -s "%base%/queryGuangyi?id=380594330"
+curl.exe -s "%base%/queryCbgInv?id=37ec67d8-b55b-4cb3-b124-b20b67a98a10"
+```
+
+### 🪟 Windows PowerShell 原生 Cmdlet（`Invoke-RestMethod` / `Invoke-WebRequest`）
+
+```powershell
+$base = "https://cf-guangyi.vincentzyu233.cn"
+
+# Invoke-RestMethod：自动解析 JSON（推荐）
+Invoke-RestMethod "$base/checkHealth" | ConvertTo-Json -Depth 5
+Invoke-RestMethod "$base/queryGuangyi?id=380594330" | ConvertTo-Json -Depth 5
+Invoke-RestMethod "$base/queryCbgInv?id=37ec67d8-b55b-4cb3-b124-b20b67a98a10" | ConvertTo-Json -Depth 5
+
+# Invoke-WebRequest：需手动读取 Content 并解析 JSON
+(Invoke-WebRequest "$base/checkHealth").Content | ConvertFrom-Json | ConvertTo-Json -Depth 5
 ```
 
 ### 🧪 自动化测试脚本（4 语言等价）
