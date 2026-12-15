@@ -1,7 +1,7 @@
 import { createCanvas, GlobalFonts, SKRSContext2D, Canvas, Image, loadImage } from '@napi-rs/canvas'
 import { existsSync, readFileSync } from 'fs'
 import { resolve } from 'path'
-import { processWingData, groupWingsByCategory, calcWingStats, WingDisplayData, WingData, WingMapItem, createFontLoadError } from '../utils'
+import { processWingData, groupWingsByKind, calcWingStats, WingDisplayData, WingData, WingMapItem, WingKindGroup, createFontLoadError } from '../utils'
 
 export interface CanvasRenderOptions {
   darkMode?: boolean
@@ -33,6 +33,10 @@ const themes = {
     notRedeemed: { bg: '#f2f2f2', border: '#909399', text: '#606266' },
     uncollected: { bg: '#ffffff', border: '#dcdfe6', text: '#909399' },
     categoryHeader: '#eef1f6',
+    kindHeader: '#e8eefc',
+    kindMapAccent: '#2b7fb8',
+    kindPermanentAccent: '#7b4fc9',
+    kindUnknownAccent: '#7a7f8a',
   },
   dark: {
     bg: '#141417',
@@ -49,6 +53,10 @@ const themes = {
     notRedeemed: { bg: '#2a2a2e', border: '#8c8c96', text: '#9e9ea8' },
     uncollected: { bg: '#1e1e22', border: '#3c3c41', text: '#6a6a72' },
     categoryHeader: '#1f2430',
+    kindHeader: '#202a40',
+    kindMapAccent: '#64b5ff',
+    kindPermanentAccent: '#c39bff',
+    kindUnknownAccent: '#a0a4ae',
   },
 }
 
@@ -58,6 +66,13 @@ const CARDS_PER_ROW = 5
 const GAP_X = 8
 const GAP_Y = 8
 const CARD_H = 90
+const KIND_HEADER_H = 64
+const KIND_HEADER_GAP = 10
+const KIND_SECTION_GAP = 18
+const CATEGORY_HEADER_H = 42
+const CATEGORY_HEADER_GAP = 10
+const CATEGORY_SECTION_GAP = 16
+const FLAT_GRID_PADDING = 10
 
 const portalIconMap: Record<string, string> = {
   '晨岛': 'chendao.png',
@@ -116,6 +131,22 @@ function setFont(ctx: SKRSContext2D, size: number, weight: number, italic = fals
 
 function measureText(ctx: SKRSContext2D, text: string) {
   return ctx.measureText(text).width
+}
+
+// 超出卡片宽度时截断并加省略号，避免长光翼名溢出到相邻卡片
+function fitText(ctx: SKRSContext2D, text: string, maxWidth: number) {
+  if (measureText(ctx, text) <= maxWidth) return text
+  const ellipsis = '…'
+  const ellipsisW = measureText(ctx, ellipsis)
+  if (ellipsisW > maxWidth) return ''
+  let lo = 0
+  let hi = text.length
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (measureText(ctx, text.slice(0, mid)) + ellipsisW <= maxWidth) lo = mid
+    else hi = mid - 1
+  }
+  return lo > 0 ? text.slice(0, lo) + ellipsis : ellipsis
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -199,13 +230,15 @@ function drawCard(ctx: SKRSContext2D, wing: WingDisplayData, t: Theme, dark: boo
   drawText(ctx, badgeText, cx, badgeY + 18, style.text, 16, 700, 'center')
 
   // line2: Wing name (English)
-  drawText(ctx, wing.name, cx, y + 43, t.text, 15, 600, 'center')
+  setFont(ctx, 15, 600)
+  drawText(ctx, fitText(ctx, wing.name, w - 12), cx, y + 43, t.text, 15, 600, 'center')
 
   // line3: Spirit / map label
   const isSpirit = wing.name.startsWith('s_')
   const spiritName = getSpiritName(wing.name)
   const label = isSpirit ? (spiritName ? `【👻${spiritName}】` : '【❓暂时不知道】') : '【🗺️地图光翼】'
-  drawText(ctx, label, cx, y + 64, t.textSecondary, 16, 700, 'center', 'alphabetic', true)
+  setFont(ctx, 16, 700)
+  drawText(ctx, fitText(ctx, label, w - 12), cx, y + 64, t.textSecondary, 16, 700, 'center', 'alphabetic', true)
 
   // line4: Category + subcategory (same line, different sizes: ratio ~1:0.618)
   const catColor = t.title
@@ -301,38 +334,141 @@ function drawCardGrid(ctx: SKRSContext2D, wings: WingDisplayData[], t: Theme, da
   return Math.ceil(wings.length / CARDS_PER_ROW) * (CARD_H + GAP_Y) - GAP_Y
 }
 
-async function drawSection(
+function gridHeight(count: number): number {
+  if (count <= 0) return 0
+  return Math.ceil(count / CARDS_PER_ROW) * (CARD_H + GAP_Y) - GAP_Y
+}
+
+function kindAccentOf(kind: WingKindGroup['kind'], t: Theme): string {
+  if (kind === 'map') return t.kindMapAccent
+  if (kind === 'permanent') return t.kindPermanentAccent
+  return t.kindUnknownAccent
+}
+
+function formatKindHeaderStats(group: WingKindGroup): string {
+  const s = group.stats
+  const pct = s.progress.toFixed(1)
+  if (group.kind === 'map') {
+    return `总数: ${s.total} | 已收集: ${s.collected} | 未收集: ${s.uncollected} | 进度: ${pct}%`
+  }
+  if (group.kind === 'permanent') {
+    return `总数: ${s.total} | 已收集: ${s.collected} | 已存放: ${s.deposited} | 未兑换: ${s.notRedeemed} | 进度: ${pct}%`
+  }
+  return `总数: ${s.total} | 已收集: ${s.collected} | 进度: ${pct}%`
+}
+
+function drawKindHeader(
+  ctx: SKRSContext2D,
+  t: Theme,
+  group: WingKindGroup,
+  x: number,
+  y: number,
+  w: number,
+) {
+  const h = KIND_HEADER_H
+  const accent = kindAccentOf(group.kind, t)
+  fillRoundRect(ctx, x, y, w, h, 12, t.kindHeader)
+  strokeRoundRect(ctx, x, y, w, h, 12, accent, 1.5)
+  fillRoundRect(ctx, x + 12, y + 12, 6, h - 24, 3, accent)
+
+  drawText(ctx, `${group.emoji} ${group.label}`, x + 28, y + 27, accent, 22, 900)
+
+  const statsText = formatKindHeaderStats(group)
+  const maxTextW = Math.max(80, w - 56)
+  let statsSize = 14
+  for (const size of [14, 13, 12, 11, 10]) {
+    setFont(ctx, size, 700)
+    statsSize = size
+    if (measureText(ctx, statsText) <= maxTextW) break
+  }
+  drawText(ctx, statsText, x + 28, y + 51, t.textSecondary, statsSize, 700)
+
+  return h
+}
+
+interface KindLayout {
+  group: WingKindGroup
+  bodyH: number
+  height: number
+}
+
+function computeKindLayouts(groups: WingKindGroup[], separateByCategory: boolean): KindLayout[] {
+  return groups.map(group => {
+    let bodyH = 0
+    if (separateByCategory) {
+      group.categories.forEach(([, wings], idx) => {
+        const sectionH = CATEGORY_HEADER_H + CATEGORY_HEADER_GAP + gridHeight(wings.length)
+        bodyH += sectionH + (idx > 0 ? CATEGORY_SECTION_GAP : 0)
+      })
+    } else {
+      const total = group.categories.reduce((sum, [, wings]) => sum + wings.length, 0)
+      bodyH = gridHeight(total) + FLAT_GRID_PADDING * 2
+    }
+    return {
+      group,
+      bodyH,
+      height: KIND_HEADER_H + KIND_HEADER_GAP + bodyH,
+    }
+  })
+}
+
+async function drawKindSection(
   ctx: SKRSContext2D,
   t: Theme,
   dark: boolean,
   x: number,
   y: number,
   w: number,
-  category: string,
-  wings: WingDisplayData[],
+  layout: KindLayout,
+  separateByCategory: boolean,
   showPortalIcons: boolean,
   portalIconsPath: string,
   getSpiritName: (name: string) => string | undefined,
   onInfo?: (message: string) => void,
 ): Promise<number> {
-  const collected = wings.filter(w => w.collected).length
-  let portalIcon: Image | undefined
+  const { group } = layout
+  drawKindHeader(ctx, t, group, x, y, w)
+  const bodyY = y + KIND_HEADER_H + KIND_HEADER_GAP
 
-  if (showPortalIcons && portalIconsPath && portalIconMap[category]) {
-    const iconPath = resolve(portalIconsPath, portalIconMap[category])
-    if (existsSync(iconPath)) {
-      try {
-        portalIcon = await loadImage(readFileSync(iconPath))
-      } catch {
-        portalIcon = undefined
+  if (separateByCategory) {
+    let catY = bodyY
+    for (let i = 0; i < group.categories.length; i++) {
+      const [category, wings] = group.categories[i]
+      const collected = wings.filter(w => w.collected).length
+      let portalIcon: Image | undefined
+
+      if (showPortalIcons && portalIconsPath && portalIconMap[category]) {
+        const iconPath = resolve(portalIconsPath, portalIconMap[category])
+        if (existsSync(iconPath)) {
+          try {
+            portalIcon = await loadImage(readFileSync(iconPath))
+          } catch {
+            portalIcon = undefined
+          }
+        }
       }
+
+      drawCategoryHeader(ctx, t, dark, x, catY, w, category, wings.length, collected, portalIcon, onInfo)
+      drawCardGrid(ctx, wings, t, dark, x, catY + CATEGORY_HEADER_H + CATEGORY_HEADER_GAP, w, getSpiritName)
+      catY += CATEGORY_HEADER_H + CATEGORY_HEADER_GAP + gridHeight(wings.length)
+      if (i < group.categories.length - 1) catY += CATEGORY_SECTION_GAP
     }
+  } else {
+    drawShadowRoundRect(ctx, x, bodyY, w, layout.bodyH, 14, t.surface, t.border, t.shadow)
+    const flatWings = group.categories.flatMap(([, wings]) => wings)
+    drawCardGrid(
+      ctx,
+      flatWings,
+      t,
+      dark,
+      x + FLAT_GRID_PADDING,
+      bodyY + FLAT_GRID_PADDING,
+      w - FLAT_GRID_PADDING * 2,
+      getSpiritName,
+    )
   }
 
-  const headerH = drawCategoryHeader(ctx, t, dark, x, y, w, category, wings.length, collected, portalIcon, onInfo)
-  const gridH = drawCardGrid(ctx, wings, t, dark, x, y + headerH + 10, w, getSpiritName)
-
-  return headerH + 10 + gridH
+  return layout.height
 }
 
 export async function renderWingCanvas(
@@ -361,6 +497,8 @@ export async function renderWingCanvas(
   const t = darkMode ? themes.dark : themes.light
   const processedWings = processWingData(wingBuffs, wingTagMap)
   const stats = calcWingStats(processedWings)
+  const kindGroups = groupWingsByKind(processedWings)
+  const kindLayouts = computeKindLayouts(kindGroups, separateByCategory)
 
   const padding = 20
   const innerW = width - padding * 2
@@ -368,21 +506,9 @@ export async function renderWingCanvas(
   const headerGap = 16
 
   let contentH = 0
-  const categorySections: { category: string; wings: WingDisplayData[] }[] = []
-
-  if (separateByCategory) {
-    const grouped = groupWingsByCategory(processedWings)
-    for (const [category, wings] of grouped) {
-      const sectionH = 42 + 10 + (Math.ceil(wings.length / CARDS_PER_ROW) * (CARD_H + GAP_Y) - GAP_Y)
-      categorySections.push({ category, wings })
-      contentH += sectionH + 16
-    }
-    contentH -= 16
-  } else {
-    const gridH = Math.ceil(processedWings.length / CARDS_PER_ROW) * (CARD_H + GAP_Y) - GAP_Y
-    categorySections.push({ category: '', wings: processedWings })
-    contentH += gridH
-  }
+  kindLayouts.forEach((layout, idx) => {
+    contentH += layout.height + (idx > 0 ? KIND_SECTION_GAP : 0)
+  })
 
   const height = padding + headerH + headerGap + contentH + padding
 
@@ -402,17 +528,25 @@ export async function renderWingCanvas(
     { label: '未兑换', value: stats.notRedeemed },
   ])
 
-  // Content
+  // Content: 先绘制「地图翼 → 永久翼 → 未分类」分组头，再按 separateByCategory 绘制分类头/卡片
   let currentY = padding + headerH + headerGap
 
-  if (separateByCategory) {
-    for (const section of categorySections) {
-      const h = await drawSection(ctx, t, darkMode, padding, currentY, innerW, section.category, section.wings, showPortalIcons, portalIconsPath, getSpiritName, onInfo)
-      currentY += h + 16
-    }
-  } else {
-    drawShadowRoundRect(ctx, padding, currentY, innerW, contentH + 20, 14, t.surface, t.border, t.shadow)
-    drawCardGrid(ctx, processedWings, t, darkMode, padding + 10, currentY + 10, innerW - 20, getSpiritName)
+  for (const layout of kindLayouts) {
+    await drawKindSection(
+      ctx,
+      t,
+      darkMode,
+      padding,
+      currentY,
+      innerW,
+      layout,
+      separateByCategory,
+      showPortalIcons,
+      portalIconsPath,
+      getSpiritName,
+      onInfo,
+    )
+    currentY += layout.height + KIND_SECTION_GAP
   }
 
   if (imageType === 'jpeg') {
