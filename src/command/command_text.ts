@@ -2,7 +2,8 @@ import { Context, h } from 'koishi'
 import type { Config } from '../config'
 import { generateWingText } from '../gen/gen_text'
 import { logInfo } from '../logger'
-import type { WingMapManager } from '../utils'
+import { getSharedTransparentLogoPathByBaseDir, type WingMapManager } from '../utils'
+import fs from 'fs'
 
 export function registerTextCommand(ctx: Context, config: Config, wingMapManager: WingMapManager) {
   const imageCommands = [
@@ -59,13 +60,24 @@ export function registerTextCommand(ctx: Context, config: Config, wingMapManager
 
         logInfo(ctx, config, '', `文字模式已获取光翼数据: skyPlayerId=${skyPlayerId}, count=${wingData.wing_buffs.length}`)
 
-        const textResult = generateWingText(skyPlayerId, wingData.wing_buffs, wingMapManager.getWingMap(), wingMapManager)
-        const omittedLength = Math.max(0, textResult.length - config.textMaxLength)
-        const truncatedNotice = omittedLength > 0
-          ? `\n\n⚠️ 提示：内容超出设定的最大长度 ${config.textMaxLength} 字，已省略 ${omittedLength} 字。`
-          : ''
+        let logoSegment = ''
+        if (config.showLogo) {
+          try {
+            const logoPath = getSharedTransparentLogoPathByBaseDir(ctx.baseDir, config.assetRootPathSegments)
+            if (fs.existsSync(logoPath)) {
+              logoSegment = h.image(`data:image/png;base64,${fs.readFileSync(logoPath).toString('base64')}`) + '\n'
+            }
+          } catch (error) {
+            logInfo(ctx, config, `⚠️ 文字模式 Logo 读取失败，跳过发送：${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
 
-        await session.send(`${h.quote(session.messageId)}${lengthWarning}${textResult.slice(0, config.textMaxLength)}${truncatedNotice}`);
+        // 引用和图片不计入文字长度，图片后的换行计一个字符。
+        const textResult = generateWingText(
+          skyPlayerId, wingData.wing_buffs, wingMapManager.getWingMap(), wingMapManager,
+          config.textMaxLength - (logoSegment ? 1 : 0), lengthWarning,
+        )
+        await session.send(`${h.quote(session.messageId)}${logoSegment}${textResult}`);
         return;
       } catch (error) {
         logInfo(ctx, config, `❌ 文字模式查询光翼失败: ${error}`)

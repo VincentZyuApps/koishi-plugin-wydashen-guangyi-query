@@ -1,9 +1,9 @@
 import { Schema } from 'koishi'
 
-import { categoryOrder } from './const'
+import { categoryOrder, DEFAULT_TEXT_MAX_LENGTH } from './const'
 import { stringifyCompact, DEFAULT_KEYBOARD_ROWS } from './qq'
 import { IMAGE_TYPES } from './types'
-import { DEFAULT_ASSET_ROOT_PATH, DEFAULT_LXGW_WENKAI_PATH } from './utils'
+import { DEFAULT_ASSET_ROOT_SEGMENTS, DEFAULT_LXGW_WENKAI_PATH } from './utils'
 
 export interface Config {
   // ----- ⚙️ 后端设置 -----
@@ -11,7 +11,7 @@ export interface Config {
   wyWingMapUrl: string;
 
   // ----- 📁 路径设置 -----
-  assetRootPath: string;
+  assetRootPathSegments: string[];
 
   // ----- 🎮 指令设置 -----
   enableImagePptrCommand: boolean;
@@ -26,6 +26,7 @@ export interface Config {
   tutorialCommandName: string;
   enableRefreshCommand: boolean;
   refreshCommandName: string;
+  showLogo: boolean;
 
   // ----- 🎨 Puppeteer 图片渲染设置 -----
   separateByCategory: boolean;
@@ -74,12 +75,11 @@ export const Config: Schema<Config> = Schema.intersect([
   }).description('⚙️ 后端设置'),
   
   Schema.object({
-    assetRootPath: Schema.path({
-      filters: ['directory'],
-      allowCreate: true,
-    })
-      .default(DEFAULT_ASSET_ROOT_PATH)
-      .description('📁 运行时资源目录。相对于 Koishi 根目录 ctx.baseDir；启动时会把内置 image / json / tutorial / xml 资源复制到这里'),
+    assetRootPathSegments: Schema.array(String)
+      .role('table')
+      .default([...DEFAULT_ASSET_ROOT_SEGMENTS])
+      .disabled()
+      .description('📁 运行时资源目录（暂时固定，不可修改）。<br>相对于 Koishi 根目录 (ctx.baseDir) 的文件夹路径片段<br>启动时会把内置 image / json / tutorial / xml 资源（含 Logo）复制到这里'),
   }).description('📁 路径设置'),
 
   Schema.object({
@@ -119,6 +119,9 @@ export const Config: Schema<Config> = Schema.intersect([
     refreshCommandName: Schema.string()
       .default('刷新光翼')
       .description('🔄 刷新指令名称'),
+    showLogo: Schema.boolean()
+      .default(true)
+      .description('🖼️ 在查询结果中附带插件 Logo<br><em>(Puppeteer 出图嵌入标题栏，文字/转发指令随消息一起发送；Canvas 出图不含 Logo)</em>'),
   }).description('🎮 指令设置'),
 
   Schema.object({
@@ -163,9 +166,9 @@ export const Config: Schema<Config> = Schema.intersect([
 
   Schema.object({
     textMaxLength: Schema.number()
-      .default(1000)
-      .min(100).max(10000).step(100)
-      .description('📝 文字指令返回结果的最大字符数'),
+      .default(DEFAULT_TEXT_MAX_LENGTH)
+      .min(100).max(99999).step(1)
+      .description('📝 文字查询的最大字符数（含提示和署名）。超长时从中间省略，保留末尾署名。'),
   }).description('📝 文字输出设置'),
 
   Schema.object({

@@ -1,6 +1,6 @@
 import { Context } from 'koishi'
 import {} from 'koishi-plugin-puppeteer'
-import { WingMapItem, processWingData, WingDisplayData, WingData, createFontLoadError, calcWingStats, groupWingsByKind, WingKindGroup } from '../utils'
+import { WingMapItem, processWingData, WingDisplayData, WingData, createFontLoadError, calcWingStats, groupWingsByKind, WingKindGroup, formatWingFooter } from '../utils'
 import fs from 'fs'
 
 /**
@@ -65,21 +65,22 @@ function generateWingHtml(
   roleId: string, wings: WingDisplayData[],
   bgBase64?: string, bgOffset?: number, wingMapManager?: any,
   separateByCategory: boolean = false, containerWidth: number = 1300, viewportWidth: number = 1500,
-  showPortalIcons: boolean = false, portalIconsPath: string = '', fontBase64: string = ''
+  showPortalIcons: boolean = false, portalIconsPath: string = '', fontBase64: string = '',
+  logoBase64: string = ''
 ): string {
   // 按「地图翼 → 永久翼 → 未分类」分组
   const kindGroups = groupWingsByKind(wings)
 
   const formatKindSummaryHtml = (group: WingKindGroup): string => {
-    const s = group.stats
-    const progress = s.progress.toFixed(1)
+    const { collected, total, deposited, notRedeemed, uncollected } = group.stats
+    const items = [`<span>已收集 <b>${collected}/${total}</b></span>`]
     if (group.kind === 'map') {
-      return `已收集 <b>${s.collected}/${s.total}</b> · 未收集 <b>${s.uncollected}</b> · 进度 <b>${progress}%</b>`
+      items.push(`<span>未收集 <b>${uncollected}</b></span>`)
+    } else if (group.kind === 'permanent') {
+      items.push(`<span>已存放 <b>${deposited}</b></span>`, `<span>未兑换 <b>${notRedeemed}</b></span>`)
     }
-    if (group.kind === 'permanent') {
-      return `已收集 <b>${s.collected}/${s.total}</b> · 已存放 <b>${s.deposited}</b> · 未兑换 <b>${s.notRedeemed}</b> · 进度 <b>${progress}%</b>`
-    }
-    return `已收集 <b>${s.collected}/${s.total}</b> · 进度 <b>${progress}%</b>`
+    items.push(`<span>进度 <b>${group.stats.progress.toFixed(1)}%</b></span>`)
+    return items.join('')
   }
 
   const formatKindHeaderStats = (group: WingKindGroup): string => {
@@ -139,6 +140,7 @@ function generateWingHtml(
       <div class="kind-summary-item kind-${group.kind}">
         <div class="kind-summary-title">${group.emoji} ${group.label}</div>
         <div class="kind-summary-stats">${formatKindSummaryHtml(group)}</div>
+        <div class="progress"><span style="width: ${group.stats.progress}%"></span></div>
       </div>
   `).join('')
 
@@ -199,153 +201,186 @@ function generateWingHtml(
       line-height: 1.2;
     }
     
+    /* 标题按实际容器宽度缩放，左右等宽，避免 Logo 把标题挤到第二行。 */
     .container {
+      container-type: inline-size;
       max-width: ${containerWidth}px;
       margin: 0 auto;
-      background: rgba(255, 255, 255, 0.67);
+      background: rgba(240, 247, 255, 0.76);
       backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border-radius: 20px;
-      padding: 20px;
-      box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 24px;
+      padding: min(20px, 2vw);
+      box-shadow: 0 8px 32px rgba(31, 50, 115, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.5);
     }
-    
+
+    .header,
+    .kind-summary-item {
+      container-type: inline-size;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 4px 14px rgba(27, 65, 126, 0.09);
+    }
+
     .header {
-      background: rgba(255, 255, 255, 0.13);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border-radius: 15px;
-      padding: 20px 20px 5px 20px;
-      margin-bottom: 15px;
-      box-shadow: 0 4px 16px rgba(31, 38, 135, 0.15);
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      overflow: hidden;
+      margin-bottom: 14px;
     }
-    
+
+    .title-row {
+      display: grid;
+      grid-template-columns: min(10cqw, 96px) minmax(0, 1fr) min(10cqw, 96px);
+      align-items: center;
+      gap: 1cqw;
+      padding: min(2.3cqw, 26px) min(2.8cqw, 32px);
+      background: radial-gradient(ellipse at 100% 0%, #fff5dd, transparent 37%),
+                  linear-gradient(115deg, #f8fcff, #eaf3ff 66%, #f4f4ff);
+    }
+
+    .header-logo {
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: contain;
+    }
+
+    .title-text {
+      grid-column: 2;
+      text-align: center;
+    }
+
     .title {
-      font-size: 60px;
+      color: #253f83;
+      font-size: min(5.4cqw, 60px);
       font-weight: 700;
-      color: #4a5dc9;
-      margin-bottom: 15px;
-      line-height: 1.1;
-      text-shadow: 
-        -2px -2px 0 #fff,
-        2px -2px 0 #fff,
-        -2px 2px 0 #fff,
-        2px 2px 0 #fff,
-        0 0 15px rgba(255, 255, 255, 0.8),
-        0 4px 20px rgba(102, 126, 234, 0.6);
-      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+      line-height: 1.25;
+      white-space: nowrap;
     }
-    
+
+    .title-star {
+      align-self: start;
+      margin-top: 0.06em;
+      font-size: min(6.5cqw, 72px);
+      text-align: center;
+      line-height: 1;
+    }
+
+    .role-id {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.65em;
+      margin-top: 0.3em;
+      color: #536c95;
+      font-size: min(2.35cqw, 26px);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .role-id::before, .role-id::after {
+      content: '';
+      width: 3.5em;
+      height: 1px;
+      background: linear-gradient(to right, transparent, #a9bfe1);
+    }
+
+    .role-id::after {
+      transform: rotate(180deg);
+    }
+
     .stats {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 12px;
-    }
-    
-    .stat-item {
-      background: linear-gradient(135deg, rgba(102, 126, 234, 0.13), rgba(118, 75, 162, 0.13));
-      backdrop-filter: blur(5px);
-      -webkit-backdrop-filter: blur(5px);
-      border-radius: 10px;
-      padding: 15px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      padding: min(2.2cqw, 26px) 0;
       text-align: center;
-      border: 1px solid rgba(102, 126, 234, 0.3);
     }
-    
+
+    .stat-item + .stat-item {
+      border-left: 1px solid #d7e3f2;
+    }
+
     .stat-label {
-      font-size: 24px;
-      color: #2c3e50;
-      margin-bottom: 5px;
-      line-height: 1.2;
+      color: #455a78;
+      font-size: min(2.5cqw, 26px);
       font-weight: 600;
-      text-shadow: 
-        -1px -1px 0 #fff,
-        1px -1px 0 #fff,
-        -1px 1px 0 #fff,
-        1px 1px 0 #fff,
-        0 0 8px rgba(255, 255, 255, 0.8);
     }
-    
+
     .stat-value {
-      font-size: 60px;
-      font-weight: 800;
-      color: #4a5dc9;
+      color: #253f83;
+      margin-top: 0.15em;
+      font-size: min(5.5cqw, 60px);
+      font-weight: 700;
       line-height: 1;
-      text-shadow: 
-        -2px -2px 0 #fff,
-        2px -2px 0 #fff,
-        -2px 2px 0 #fff,
-        2px 2px 0 #fff,
-        0 0 10px rgba(255, 255, 255, 0.9),
-        0 3px 15px rgba(74, 93, 201, 0.5);
     }
-    
+
+    .stat-item.collected .stat-value { color: #1679b8; }
+    .stat-item.deposited .stat-value { color: #af691e; }
+    .stat-item.not-redeemed .stat-value { color: #7451bb; }
+    .stat-item.uncollected .stat-value { color: #596c87; }
+
     .wing-kind-summary {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 12px;
-      margin-bottom: 15px;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
     }
-    
+
     .kind-summary-item {
-      background: rgba(255, 255, 255, 0.13);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border-radius: 15px;
-      padding: 12px 18px;
-      border: 2px solid rgba(102, 126, 234, 0.35);
-      box-shadow: 0 4px 16px rgba(31, 38, 135, 0.15);
+      --accent: #556b89;
+      --track: #e6edf5;
+      padding: 14px 16px;
     }
-    
+
     .kind-summary-item.kind-map {
-      border-color: rgba(43, 127, 184, 0.45);
+      --accent: #1776b6;
+      --track: #daeefb;
     }
-    
+
     .kind-summary-item.kind-permanent {
-      border-color: rgba(123, 79, 201, 0.45);
+      --accent: #7146be;
+      --track: #ebe4fa;
     }
-    
+
     .kind-summary-title {
-      font-size: 24px;
-      font-weight: 900;
-      color: #4a5dc9;
-      margin-bottom: 4px;
-      line-height: 1.2;
-      text-shadow: 
-        -1px -1px 0 #fff,
-        1px -1px 0 #fff,
-        -1px 1px 0 #fff,
-        1px 1px 0 #fff,
-        0 0 8px rgba(255, 255, 255, 0.8);
-    }
-    
-    .kind-summary-item.kind-map .kind-summary-title {
-      color: #2b7fb8;
-    }
-    
-    .kind-summary-item.kind-permanent .kind-summary-title {
-      color: #6a3bd6;
-    }
-    
-    .kind-summary-stats {
-      font-size: 19px;
+      color: var(--accent);
+      font-size: min(26px, 6.5cqw);
       font-weight: 700;
-      color: #2c3e50;
-      line-height: 1.35;
-      text-shadow: 
-        -1px -1px 0 #fff,
-        1px -1px 0 #fff,
-        -1px 1px 0 #fff,
-        1px 1px 0 #fff,
-        0 0 6px rgba(255, 255, 255, 0.8);
     }
-    
+
+    .progress {
+      height: 6px;
+      margin-top: 11px;
+      background: var(--track);
+      border-radius: 6px;
+    }
+
+    .progress > span {
+      display: block;
+      height: 100%;
+      background: var(--accent);
+      border-radius: inherit;
+    }
+
+    .kind-summary-stats {
+      display: flex;
+      align-items: center;
+      margin-top: 6px;
+      white-space: nowrap;
+      color: #40546e;
+      font-size: min(19px, 4.15cqw);
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    .kind-summary-stats span + span::before {
+      content: '·';
+      margin: 0 0.2em;
+      color: #8190a8;
+    }
+
     .kind-summary-stats b {
-      color: #4a5dc9;
+      color: var(--accent);
     }
-    
+
     .wings-container {
       background: rgba(255, 255, 255, 0.13);
       backdrop-filter: blur(10px);
@@ -365,6 +400,7 @@ function generateWingHtml(
     }
     
     .kind-header {
+      container-type: inline-size;
       background: linear-gradient(135deg, rgba(43, 127, 184, 0.16), rgba(102, 126, 234, 0.16));
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
@@ -376,8 +412,14 @@ function generateWingHtml(
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 6px 16px;
+      gap: 8px 12px;
+    }
+
+    @container (max-width: 690px) {
+      .kind-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
     }
     
     .kind-section.kind-permanent .kind-header {
@@ -391,7 +433,8 @@ function generateWingHtml(
     }
     
     .kind-title {
-      font-size: 36px;
+      flex: none;
+      font-size: clamp(24px, 3.9cqw, 32px);
       font-weight: 900;
       color: #2b7fb8;
       text-shadow: 
@@ -421,10 +464,12 @@ function generateWingHtml(
     }
     
     .kind-stats {
-      font-size: 21px;
-      color: #2c3e50;
+      min-width: 0;
+      max-width: 100%;
+      white-space: nowrap;
+      font-size: min(20px, 3.1cqw);
       font-weight: 800;
-      letter-spacing: 0.3px;
+      color: #2c3e50;
       text-shadow: 
         -1px -1px 0 #fff,
         1px -1px 0 #fff,
@@ -685,48 +730,49 @@ function generateWingHtml(
       display: inline-block;
     }
     
-    .role-id {
-      font-size: 24px;
-      color: #555;
-      margin-top: 9px;
-      line-height: 1.2;
-      font-weight: 900;
-      text-shadow: 
-        -1px -1px 0 #fff,
-        1px -1px 0 #fff,
-        -1px 1px 0 #fff,
-        1px 1px 0 #fff,
-        0 0 6px rgba(255, 255, 255, 0.9);
+    .query-footer {
+      margin-top: 16px;
+      color: #425a7d;
+      text-align: center;
+      font-size: min(2.9cqw, 20px);
+      line-height: 1.3;
+      white-space: pre;
     }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <div class="title">✨ 网易国服sky光遇光翼查询</div>
+      <div class="title-row">
+        ${logoBase64 ? `<img class="header-logo" alt="" src="data:image/png;base64,${logoBase64}" />` : ''}
+        <div class="title-text">
+          <h1 class="title">网易国服 Sky 光遇光翼查询</h1>
+          <div class="role-id">角色 ID　${String(roleId).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</div>
+        </div>
+        <span class="title-star">✨</span>
+      </div>
       <div class="stats">
         <div class="stat-item">
           <div class="stat-label">总光翼数</div>
           <div class="stat-value">${totalWings}</div>
         </div>
-        <div class="stat-item">
+        <div class="stat-item collected">
           <div class="stat-label">已收集</div>
           <div class="stat-value">${collectedWings}</div>
         </div>
-        <div class="stat-item">
+        <div class="stat-item deposited">
           <div class="stat-label">已存放</div>
           <div class="stat-value">${depositedWings}</div>
         </div>
-        <div class="stat-item">
+        <div class="stat-item not-redeemed">
           <div class="stat-label">未兑换</div>
           <div class="stat-value">${notRedeemedWings}</div>
         </div>
-        <div class="stat-item">
+        <div class="stat-item uncollected">
           <div class="stat-label">未收集</div>
           <div class="stat-value">${uncollectedWings}</div>
         </div>
       </div>
-      <div class="role-id">角色ID: ${roleId}</div>
     </div>
 
     <div class="wing-kind-summary">
@@ -736,6 +782,7 @@ function generateWingHtml(
     <div class="wings-container">
       ${wingsHtml}
     </div>
+    <footer class="query-footer">${formatWingFooter('puppeteer')}</footer>
   </div>
 </body>
 </html>`
@@ -759,6 +806,7 @@ export async function renderWingImage(
   showPortalIcons: boolean = false,
   portalIconsPath: string = '',
   fontPath: string = '',
+  logoImagePath: string = '',
   onInfo?: (message: string) => void,
 ): Promise<string> {
   const browserPage = await ctx.puppeteer.page()
@@ -791,8 +839,17 @@ export async function renderWingImage(
       }
     }
 
+    let logoBase64 = ''
+    if (logoImagePath && fs.existsSync(logoImagePath)) {
+      try {
+        logoBase64 = fs.readFileSync(logoImagePath).toString('base64')
+      } catch (error) {
+        onInfo?.(`⚠️ Puppeteer Logo 读取失败，跳过嵌入：${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+
     // 生成 HTML
-    const htmlContent = generateWingHtml(roleId, processedWings, bgBase64, bgOffset, wingMapManager, separateByCategory, containerWidth, viewportWidth, showPortalIcons, portalIconsPath, fontBase64)
+    const htmlContent = generateWingHtml(roleId, processedWings, bgBase64, bgOffset, wingMapManager, separateByCategory, containerWidth, viewportWidth, showPortalIcons, portalIconsPath, fontBase64, logoBase64)
     
     // 设置视口
     await browserPage.setViewport({
@@ -807,11 +864,19 @@ export async function renderWingImage(
     // 等待页面加载完成
     await browserPage.waitForSelector('body', { timeout: 10000 })
     
-    // 获取实际内容高度
-    const contentHeight = await browserPage.evaluate(() => {
+    // 字体替换会改变标题和卡片行高，等字形就绪后再量取长图高度。
+    const contentHeight = await browserPage.evaluate(async () => {
+      await document.fonts.ready
+      // 自定义字体的字宽可能不同，超宽时只收小该行，避免截断数字。
+      for (const row of document.querySelectorAll<HTMLElement>('.title, .kind-summary-stats, .kind-stats, .query-footer')) {
+        if (row.clientWidth && row.scrollWidth > row.clientWidth) {
+          const size = parseFloat(getComputedStyle(row).fontSize)
+          row.style.fontSize = `${size * (row.clientWidth - 1) / row.scrollWidth}px`
+        }
+      }
       return document.documentElement.scrollHeight
     })
-    
+
     // 重新设置视口以适应内容
     await browserPage.setViewport({
       width: viewportWidth,

@@ -1,7 +1,7 @@
 import { createCanvas, GlobalFonts, SKRSContext2D, Canvas, Image, loadImage } from '@napi-rs/canvas'
 import { existsSync, readFileSync } from 'fs'
 import { resolve } from 'path'
-import { processWingData, groupWingsByKind, calcWingStats, WingDisplayData, WingData, WingMapItem, WingKindGroup, createFontLoadError } from '../utils'
+import { processWingData, groupWingsByKind, calcWingStats, WingDisplayData, WingData, WingMapItem, WingKindGroup, createFontLoadError, formatWingFooter } from '../utils'
 
 export interface CanvasRenderOptions {
   darkMode?: boolean
@@ -67,6 +67,7 @@ const MIN_CARD_WIDTH = 160
 const GAP_X = 8
 const GAP_Y = 8
 const CARD_H = 90
+const HEADER_H = 182
 const KIND_HEADER_H = 64
 const KIND_HEADER_GAP = 10
 const KIND_SECTION_GAP = 18
@@ -78,8 +79,10 @@ const KIND_SUMMARY_GAP = 12
 const KIND_SUMMARY_TITLE_H = 24
 const KIND_SUMMARY_LINE_H = 20
 const KIND_SUMMARY_PAD_TOP = 12
-const KIND_SUMMARY_PAD_LEFT = 22
-const KIND_SUMMARY_PAD_RIGHT = 16
+const KIND_SUMMARY_PAD_X = 16
+const KIND_SUMMARY_BAR_H = 6
+const KIND_SUMMARY_CARD_H = KIND_SUMMARY_PAD_TOP * 2 + KIND_SUMMARY_TITLE_H + KIND_SUMMARY_LINE_H
+  + 10 + KIND_SUMMARY_BAR_H
 
 const portalIconMap: Record<string, string> = {
   '晨岛': 'chendao.png',
@@ -280,14 +283,19 @@ function drawStatsBar(ctx: SKRSContext2D, t: Theme, x: number, y: number, w: num
 }
 
 function drawHeader(ctx: SKRSContext2D, t: Theme, x: number, y: number, w: number, roleId: string, stats: { label: string; value: number }[]) {
-  const h = 170
-  drawShadowRoundRect(ctx, x, y, w, h, 14, t.surface, t.border, t.shadow)
+  drawShadowRoundRect(ctx, x, y, w, HEADER_H, 14, t.surface, t.border, t.shadow)
 
-  drawText(ctx, '✨ 网易国服sky光遇光翼查询', x + 16, y + 36, t.title, 26, 700)
-  drawStatsBar(ctx, t, x + 16, y + 52, w - 32, stats)
-  drawText(ctx, `角色ID: ${roleId}`, x + 16, y + h - 12, t.textSecondary, 13, 700)
-
-  return h
+  // 给左右两个符号各留 56px，窄画布也完整显示标题。
+  const title = '网易国服 Sky 光遇光翼查询'
+  const maxTitleSize = 48
+  setFont(ctx, maxTitleSize, 700)
+  const titleSize = Math.floor(maxTitleSize * Math.min(1, (w - 112) / measureText(ctx, title)))
+  const iconSize = Math.min(36, titleSize + 2)
+  drawText(ctx, '🔒', x + 34, y + 35, t.title, iconSize, 400, 'center', 'middle')
+  drawText(ctx, title, x + w / 2, y + 35, t.title, titleSize, 700, 'center', 'middle')
+  drawText(ctx, '✨', x + w - 34, y + 35, t.title, iconSize, 400, 'center', 'middle')
+  drawText(ctx, `角色 ID  ${roleId}`, x + w / 2, y + 75, t.textSecondary, 16, 400, 'center', 'middle')
+  drawStatsBar(ctx, t, x + 16, y + 96, w - 32, stats)
 }
 
 function drawCategoryHeader(
@@ -370,20 +378,11 @@ function formatKindHeaderStats(group: WingKindGroup): string {
   return `总数: ${s.total} | 已收集: ${s.collected} | 进度: ${pct}%`
 }
 
-interface KindSummaryCardLayout {
-  group: WingKindGroup
-  lines: string[]
-}
-
-interface KindSummaryRowLayout {
-  cards: KindSummaryCardLayout[]
-  height: number
-}
-
 interface KindSummaryLayout {
   cols: number
   cardW: number
-  rows: KindSummaryRowLayout[]
+  fontSize: number
+  cards: { group: WingKindGroup; text: string }[]
   height: number
 }
 
@@ -399,75 +398,39 @@ function formatKindSummarySegments(group: WingKindGroup): string[] {
   return [`已收集 ${s.collected}/${s.total}`, `进度 ${pct}%`]
 }
 
-function wrapKindSummarySegments(ctx: SKRSContext2D, segments: string[], maxWidth: number): string[] {
-  const sep = ' · '
-  const lines: string[] = []
-  let line = ''
-  for (const segment of segments) {
-    const candidate = line ? `${line}${sep}${segment}` : segment
-    if (line && measureText(ctx, candidate) > maxWidth) {
-      lines.push(line)
-      line = segment
-    } else {
-      line = candidate
-    }
-  }
-  if (line) lines.push(line)
-  return lines
-}
-
-function computeKindSummaryLayout(measureCtx: SKRSContext2D, groups: WingKindGroup[], width: number): KindSummaryLayout {
-  if (!groups.length) {
-    return { cols: 1, cardW: width, rows: [], height: 0 }
-  }
-
-  const cols = width >= 560 && groups.length > 1 ? 2 : 1
-  const cardW = (width - KIND_SUMMARY_GAP * (cols - 1)) / cols
-  const textMaxW = Math.max(40, cardW - KIND_SUMMARY_PAD_LEFT - KIND_SUMMARY_PAD_RIGHT)
-
-  setFont(measureCtx, 13, 700)
-  const cards: KindSummaryCardLayout[] = groups.map(group => ({
-    group,
-    lines: wrapKindSummarySegments(measureCtx, formatKindSummarySegments(group), textMaxW),
-  }))
-
-  const rows: KindSummaryRowLayout[] = []
-  let totalH = 0
-  for (let i = 0; i < cards.length; i += cols) {
-    const rowCards = cards.slice(i, i + cols)
-    const maxLines = Math.max(...rowCards.map(card => card.lines.length))
-    const rowH = KIND_SUMMARY_PAD_TOP * 2 + KIND_SUMMARY_TITLE_H + maxLines * KIND_SUMMARY_LINE_H
-    rows.push({ cards: rowCards, height: rowH })
-    totalH += rowH + (rows.length > 1 ? KIND_SUMMARY_GAP : 0)
-  }
-
-  return { cols, cardW, rows, height: totalH }
+function computeKindSummaryLayout(ctx: SKRSContext2D, groups: WingKindGroup[], width: number): KindSummaryLayout {
+  const cards = groups.map(group => ({ group, text: formatKindSummarySegments(group).join(' · ') }))
+  // 按实际字宽选择列数，避免永久翼的进度单独落到下一行。
+  const maxSize = 15
+  setFont(ctx, maxSize, 700)
+  const textW = Math.max(1, ...cards.map(card => measureText(ctx, card.text)))
+  const halfW = (width - KIND_SUMMARY_GAP) / 2
+  const cols = groups.length > 1 && halfW - 2 * KIND_SUMMARY_PAD_X >= textW * 13 / maxSize ? 2 : 1
+  const cardW = cols === 2 ? halfW : width
+  const fontSize = Math.floor(maxSize * Math.min(1, (cardW - 2 * KIND_SUMMARY_PAD_X) / textW))
+  const rows = Math.ceil(cards.length / cols)
+  const height = rows * KIND_SUMMARY_CARD_H + Math.max(0, rows - 1) * KIND_SUMMARY_GAP
+  return { cols, cardW, fontSize, cards, height }
 }
 
 function drawKindSummary(ctx: SKRSContext2D, t: Theme, layout: KindSummaryLayout, x: number, y: number) {
-  let rowY = y
-  for (const row of layout.rows) {
-    row.cards.forEach((card, col) => {
-      const cardX = x + col * (layout.cardW + KIND_SUMMARY_GAP)
-      const accent = kindAccentOf(card.group.kind, t)
-      drawShadowRoundRect(ctx, cardX, rowY, layout.cardW, row.height, 12, t.surface, hexToRgba(accent, 0.45), t.shadow)
-      fillRoundRect(ctx, cardX + 12, rowY + KIND_SUMMARY_PAD_TOP, 3, row.height - KIND_SUMMARY_PAD_TOP * 2, 1.5, accent)
+  const { cols, cardW, cards, fontSize } = layout
+  const barW = cardW - 2 * KIND_SUMMARY_PAD_X
+  cards.forEach(({ group, text }, i) => {
+    const cardX = x + (i % cols) * (cardW + KIND_SUMMARY_GAP)
+    const cardY = y + Math.floor(i / cols) * (KIND_SUMMARY_CARD_H + KIND_SUMMARY_GAP)
+    const left = cardX + KIND_SUMMARY_PAD_X
+    const top = cardY + KIND_SUMMARY_PAD_TOP
+    const accent = kindAccentOf(group.kind, t)
+    drawShadowRoundRect(ctx, cardX, cardY, cardW, KIND_SUMMARY_CARD_H, 12, t.surface, hexToRgba(accent, 0.45), t.shadow)
+    drawText(ctx, `${group.emoji} ${group.label}`, left, top + 18, accent, 18, 900)
+    drawText(ctx, text, left, top + KIND_SUMMARY_TITLE_H + 16, t.textSecondary, fontSize, 700)
 
-      drawText(ctx, `${card.group.emoji} ${card.group.label}`, cardX + KIND_SUMMARY_PAD_LEFT, rowY + KIND_SUMMARY_PAD_TOP + 18, accent, 18, 900)
-      card.lines.forEach((line, idx) => {
-        drawText(
-          ctx,
-          line,
-          cardX + KIND_SUMMARY_PAD_LEFT,
-          rowY + KIND_SUMMARY_PAD_TOP + KIND_SUMMARY_TITLE_H + 16 + idx * KIND_SUMMARY_LINE_H,
-          t.textSecondary,
-          13,
-          700,
-        )
-      })
-    })
-    rowY += row.height + KIND_SUMMARY_GAP
-  }
+    const barY = cardY + KIND_SUMMARY_CARD_H - KIND_SUMMARY_PAD_TOP - KIND_SUMMARY_BAR_H
+    const filled = barW * group.stats.progress / 100
+    fillRoundRect(ctx, left, barY, barW, KIND_SUMMARY_BAR_H, KIND_SUMMARY_BAR_H / 2, hexToRgba(accent, 0.18))
+    if (filled > 0) fillRoundRect(ctx, left, barY, filled, KIND_SUMMARY_BAR_H, KIND_SUMMARY_BAR_H / 2, accent)
+  })
 }
 
 function drawKindHeader(
@@ -622,7 +585,6 @@ export async function renderWingCanvas(
   const measureCtx = createCanvas(1, 1).getContext('2d')
   const kindSummaryLayout = computeKindSummaryLayout(measureCtx, kindGroups, innerW)
 
-  const headerH = 170
   const headerGap = 16
   const summaryBlockH = kindSummaryLayout.height > 0 ? kindSummaryLayout.height + headerGap : 0
 
@@ -631,7 +593,11 @@ export async function renderWingCanvas(
     contentH += layout.height + (idx > 0 ? KIND_SECTION_GAP : 0)
   })
 
-  const height = padding + headerH + headerGap + summaryBlockH + contentH + padding
+  const footerLines = formatWingFooter('canvas').split('\n')
+  const footerPadding = 16
+  const footerLineH = 21
+  const footerH = footerLines.length * footerLineH + 2 * footerPadding
+  const height = padding + HEADER_H + headerGap + summaryBlockH + contentH + footerH
 
   const canvas: Canvas = createCanvas(Math.round(width * scale), Math.round(height * scale))
   const ctx = canvas.getContext('2d')
@@ -650,7 +616,7 @@ export async function renderWingCanvas(
     { label: '未收集', value: uncollectedWings },
   ])
 
-  const summaryY = padding + headerH + headerGap
+  const summaryY = padding + HEADER_H + headerGap
   if (kindSummaryLayout.height > 0) {
     drawKindSummary(ctx, t, kindSummaryLayout, padding, summaryY)
   }
@@ -676,6 +642,14 @@ export async function renderWingCanvas(
     )
     currentY += layout.height + KIND_SECTION_GAP
   }
+
+  setFont(ctx, 16, 400)
+  const footerWidth = Math.max(...footerLines.map(line => measureText(ctx, line)))
+  const footerSize = 16 * Math.min(1, innerW / footerWidth)
+  footerLines.forEach((line, index) => {
+    const y = height - footerH + footerPadding + (index + 0.5) * footerLineH
+    drawText(ctx, line, width / 2, y, t.textSecondary, footerSize, 400, 'center', 'middle')
+  })
 
   if (imageType === 'jpeg') {
     return canvas.toBuffer('image/jpeg', quality)

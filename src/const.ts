@@ -1,3 +1,5 @@
+export const DEFAULT_TEXT_MAX_LENGTH = 2333
+
 export const categoryOrder = [
   '遇境', '云巢', '晨岛', '云野', '雨林', '霞谷', '暮土', '禁阁', '暴风眼', '普通永久', '复刻永久', '破晓季', '狂欢船队'
 ] as const

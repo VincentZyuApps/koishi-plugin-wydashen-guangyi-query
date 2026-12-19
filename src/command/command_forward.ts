@@ -2,7 +2,8 @@ import { Context, h } from 'koishi'
 import type { Config } from '../config'
 import { generateWingForward } from '../gen/gen_forward'
 import { logInfo } from '../logger'
-import type { WingMapManager } from '../utils'
+import { getSharedTransparentLogoPathByBaseDir, type WingMapManager } from '../utils'
+import fs from 'fs'
 
 export function registerForwardCommand(ctx: Context, config: Config, wingMapManager: WingMapManager) {
   ctx.command(config.forwardCommandName + ' <skyPlayerId:string>')
@@ -55,12 +56,25 @@ export function registerForwardCommand(ctx: Context, config: Config, wingMapMana
 
         logInfo(ctx, config, '', `合并转发模式已获取光翼数据: skyPlayerId=${skyPlayerId}, count=${wingData.wing_buffs.length}`)
 
+        let logoBase64: string | undefined
+        if (config.showLogo) {
+          try {
+            const logoPath = getSharedTransparentLogoPathByBaseDir(ctx.baseDir, config.assetRootPathSegments)
+            if (fs.existsSync(logoPath)) {
+              logoBase64 = fs.readFileSync(logoPath).toString('base64')
+            }
+          } catch (error) {
+            logInfo(ctx, config, `⚠️ 合并转发模式 Logo 读取失败，跳过发送：${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+
         const forwardMessage = generateWingForward(
           skyPlayerId,
           wingData.wing_buffs,
           wingMapManager.getWingMap(),
           wingMapManager,
           (preview) => logInfo(ctx, config, '', `messageBlock 预览: ${preview}`),
+          logoBase64,
         )
 
         await session.send(h.unescape(forwardMessage));

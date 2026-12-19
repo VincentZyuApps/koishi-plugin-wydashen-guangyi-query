@@ -1,4 +1,5 @@
-import { WingMapItem, processWingData, WingData, calcWingStats, groupWingsByKind, WingKindGroup } from '../utils'
+import { DEFAULT_TEXT_MAX_LENGTH } from '../const'
+import { WingMapItem, processWingData, WingData, calcWingStats, groupWingsByKind, WingKindGroup, formatWingFooter } from '../utils'
 
 function formatKindSummary(group: WingKindGroup): string {
   const s = group.stats
@@ -19,7 +20,9 @@ export function generateWingText(
   roleId: string,
   wingBuffs: WingData[],
   wingTagMap: readonly WingMapItem[],
-  wingMapManager?: any
+  wingMapManager?: any,
+  maxLength = DEFAULT_TEXT_MAX_LENGTH,
+  warning = '',
 ): string {
   // 处理光翼数据
   const processedWings = processWingData(wingBuffs, wingTagMap)
@@ -44,11 +47,12 @@ export function generateWingText(
   output += `🔒 未兑换 (Not Redeemed): \t${stats.notRedeemed}\n`
   output += `❌ 未收集 (Uncollected): \t\t${uncollectedWings}\n`
 
-  // 分组概览（放在正文前，避免被 textMaxLength 截断）
+  // 分组概览放在明细前，优先保留统计。
   output += `\n----- 🗺️🔥 分组进度 (Group Progress) -----\n`
   for (const group of kindGroups) {
     output += `${group.emoji} ${group.label}: \t${formatKindSummary(group)}\n`
   }
+  const overviewEnd = output.length - 1
 
   // 按「地图翼 → 永久翼 → 未分类」分组输出，组内保留原分类顺序
   let categoryIndex = 1
@@ -92,5 +96,36 @@ export function generateWingText(
   output += `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`
   output += `🎉✨ 查询完成！继续加油收集光翼吧！💪🌟✨🎉`
 
-  return output
+  const footer = `\n\n${formatWingFooter('text')}`
+  const space = maxLength - footer.length
+  if (warning.length + output.length <= space) return warning + output + footer
+  if (output.length <= space) return output + footer
+
+  // 先为署名和省略提示留位。极小上限下优先显示收集进度。
+  const omission = (count: number) => `\n\n……（中间省略 ${count} 字）……\n\n`
+  const budget = space - omission(output.length).length
+  const lastLine = output.length - output.lastIndexOf('\n') - 1
+  if (budget < overviewEnd + lastLine) {
+    const ending = '\n……' + footer
+    // 在 100 字下限附近，优先保留收集比例和完整的两行署名。
+    const progress = `${stats.collected}/${stats.total}`
+    let summary = [`已收集 ${progress} 翼`, progress].find(line => line.length + ending.length <= maxLength) ?? ''
+    for (const line of [
+      `角色 ID ${roleId}`,
+      `已存放 ${stats.deposited} | 未兑换 ${stats.notRedeemed} | 未收集 ${uncollectedWings}`,
+      ...kindGroups.map(group => `${group.label}  ${formatKindSummary(group)}`),
+    ]) {
+      if (summary.length + 1 + line.length + ending.length <= maxLength) summary += '\n' + line
+    }
+    return summary + ending
+  }
+
+  // 按完整行保留首尾，避免截断光翼 ID 或 emoji。开头多留一些空间给统计。
+  const prefix = budget >= warning.length + overviewEnd + lastLine ? warning : ''
+  const available = budget - prefix.length
+  const headLimit = Math.min(available - lastLine, Math.max(overviewEnd, Math.floor(available * 0.6)))
+  const head = output.slice(0, output.lastIndexOf('\n', headLimit)).trimEnd()
+  const tailStart = output.indexOf('\n', output.length - (available - head.length) - 1) + 1
+  const tail = output.slice(tailStart).replace(/^\n+/, '')
+  return prefix + head + omission(output.length - head.length - tail.length) + tail + footer
 }

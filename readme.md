@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/image/logo/logo-dark.png">
+    <img width="160" height="160" src="assets/image/logo/logo-light.png" alt="koishi-plugin-wydashen-guangyi-query logo">
+  </picture>
+</p>
+
 ![koishi-plugin-wydashen-guangyi-query](https://socialify.git.ci/VincentZyuApps/koishi-plugin-wydashen-guangyi-query/image?description=1&font=Bitter&forks=1&issues=1&language=1&logo=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2Ff%2Ff3%2FKoishi.js_Logo.png&name=1&owner=1&pulls=1&stargazers=1&theme=Auto)
 
 # koishi-plugin-wydashen-guangyi-query 🕊️
@@ -43,12 +50,14 @@
 
 | 指令 | 说明 |
 | --- | --- |
-| `查询光翼-pptr <角色ID>` | 使用 Puppeteer 渲染图片返回光翼收集情况 |
+| `查询光翼-pptr <角色ID>` | 使用 Puppeteer 出图，也可用 `查询光翼-puppeteer` 或 `awa-query-guangyi-puppeteer` |
 | `查询光翼-canvas <角色ID>` | 使用 @napi-rs/canvas (Skia) 渲染（性能更高 ⚡） |
 | `查询光翼-forward <角色ID>` | 以合并转发消息返回（仅 OneBot 平台） |
-| `查询光翼-text <角色ID>` | 以纯文本消息返回 |
+| `查询光翼-text <角色ID>` | 文字结果默认最多 2333 字，超长时用「……」省略中间明细，保留末尾署名 |
 | `获取id方法` | 查看如何获取自己的角色ID |
 | `刷新光翼` | 手动刷新光翼映射数据 |
+
+在「文字输出设置」中可将 `textMaxLength` 调为 100 到 99999 之间的整数，步长为 1。提示和署名计入长度。聊天平台可能另有发送限制。
 
 ### 查询光翼 \<玩家id\>
 > ↓ 返回结果如下（示例）：仅展示顶部 20% 高度，想要看全图效果可点击[这里](https://github.com/VincentZyuApps/koishi-plugin-wydashen-guangyi-query/blob/main/doc/images/preview/gen_image_pptr.png)跳转 GitHub 查看

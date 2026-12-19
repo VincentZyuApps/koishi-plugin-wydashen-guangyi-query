@@ -1,4 +1,4 @@
-import { WingMapItem, processWingData, WingData, calcWingStats, groupWingsByKind, WingKindGroup } from '../utils'
+import { WingMapItem, processWingData, WingData, calcWingStats, groupWingsByKind, WingKindGroup, formatWingFooter } from '../utils'
 
 function formatKindSummary(group: WingKindGroup): string {
   const s = group.stats
@@ -21,6 +21,7 @@ export function generateWingForward(
   wingTagMap: readonly WingMapItem[],
   wingMapManager?: any,
   onMessageBlockDebug?: (preview: string) => void,
+  logoBase64?: string,
 ): string {
   // 处理光翼数据
   const processedWings = processWingData(wingBuffs, wingTagMap)
@@ -46,6 +47,7 @@ export function generateWingForward(
     undefined,
     '✨🌟 光翼查询基本信息 🌟✨',
     [
+      logoBase64 ? `<img src="data:image/png;base64,${logoBase64}"/>` : '',
       `⏰ 当前时间: \t ${new Date().toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}`,
       `========= 📊 查询信息 📊 =========`,
       `🆔 角色ID: \t ${roleId}`,
@@ -134,7 +136,9 @@ export function generateWingForward(
       `📦 已存放 - 永久翼已拿到但未装备`,
       `🔒 未兑换 - 永久翼未兑换`,
       `❌ 未收集 - 地图光翼未解锁`,
-      `🗺️ 地图翼只有「已收集 / 未收集」两种状态`
+      `🗺️ 地图翼只有「已收集 / 未收集」两种状态`,
+      '',
+      formatWingFooter('forward'),
     ].join('\n')
   )
 

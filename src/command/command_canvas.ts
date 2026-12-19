@@ -67,7 +67,7 @@ export function registerCanvasCommand(ctx: Context, config: Config, wingMapManag
           }
         }
 
-        const portalIconsPathStr = getSharedPortalDirByBaseDir(ctx.baseDir, config.assetRootPath)
+        const portalIconsPathStr = getSharedPortalDirByBaseDir(ctx.baseDir, config.assetRootPathSegments)
 
         const buf = await renderWingCanvas(
           skyPlayerId,

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>网易国服 Sky 光遇 · 三步找到游戏 ID</title>
+  <style>
+    @font-face {
+      font-family: LXGW;
+      src: url('../../../../data/fonts/LXGWWenKaiMono-Regular.ttf') format('truetype');
+      font-display: swap;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html { background: #0d1423; }
+    body {
+      width: min(100%, 450px);
+      margin: auto;
+      padding: 0 10px 12px;
+      background: radial-gradient(ellipse 90% 160px at 30% 0, #233c61, transparent),
+                  linear-gradient(#131e33, #101828 55%, #161b31);
+      color: #f5f8ff;
+      font: 16px/1.4 LXGW, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    }
+    header {
+      display: grid;
+      grid-template-columns: 14% 1fr 14%;
+      align-items: center;
+      padding: 14px 4px;
+      text-align: center;
+    }
+    .logo { width: 100%; }
+    .star { font-size: clamp(24px, 8vw, 36px); }
+    .brand { color: #acd6ff; font-size: 15px; letter-spacing: .08em; }
+    h1 { font-size: clamp(21px, 6.5vw, 29px); line-height: 1.28; margin-top: 2px; }
+    section {
+      --accent: #92dcff;
+      background: #1c2b42;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 4px 12px #0003;
+    }
+    section + section { margin-top: 10px; }
+    section:nth-of-type(2) { --accent: #c4baff; background: #272941; }
+    section:nth-of-type(3) { --accent: #94e8df; background: #182f40; }
+    .instruction {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px 8px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+    }
+    h2 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 18px;
+    }
+    .number {
+      display: grid;
+      place-items: center;
+      background: var(--accent);
+      color: #111b30;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font: bold 15px/1 system-ui, sans-serif;
+    }
+    .instruction p {
+      color: var(--accent);
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .step {
+      display: block;
+      width: 100%;
+      object-fit: cover;
+    }
+    /* 只裁掉上下空景，保留齿轮、箭头、耳机及红框，第三张完整展示两处点击目标。 */
+    .settings { aspect-ratio: 363 / 212; object-position: center top; }
+    .agent { aspect-ratio: 475 / 244; object-position: center 32%; }
+    .hint {
+      padding: 8px 12px;
+      color: #dae5fa;
+      font-size: 15px;
+      text-align: center;
+    }
+    .hint strong { color: var(--accent); }
+    footer {
+      color: #b7c6e1;
+      text-align: center;
+      margin-top: 11px;
+      font-size: 14px;
+    }
+    @media (max-width: 410px) {
+      .instruction { flex-direction: column; align-items: flex-start; }
+      .instruction p { padding-left: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img class="logo" src="../image/logo/logo-dark.png" alt="光翼查询">
+    <div>
+      <p class="brand">网易国服 Sky 光遇</p>
+      <h1>三步找到游戏 ID</h1>
+    </div>
+    <span class="star" aria-hidden="true">✨</span>
+  </header>
+
+  <main>
+    <section>
+      <div class="instruction">
+        <h2><span class="number">1</span>打开游戏设置</h2>
+        <p>点击游戏右上角的齿轮</p>
+      </div>
+      <img class="step settings" src="step1.png" alt="箭头指向右上角的白色齿轮">
+    </section>
+
+    <section>
+      <div class="instruction">
+        <h2><span class="number">2</span>进入「精灵」</h2>
+        <p>向右滑动，找到耳机图标</p>
+      </div>
+      <img class="step agent" src="step2.png" alt="设置菜单中，红框标出带麦克风的耳机图标，英文名为 Agent">
+      <p class="hint">认准带麦克风的<strong>精灵（Agent）</strong>，别点进音频设置。</p>
+    </section>
+
+    <section>
+      <div class="instruction">
+        <h2><span class="number">3</span>查看游戏 ID</h2>
+        <p>工具指南 → 查询 ID</p>
+      </div>
+      <img class="step" src="step3.png" alt="先点顶部的工具指南，再点左下方的查询 ID">
+      <p class="hint"><strong>长按复制游戏 ID</strong>，即可用它查询光翼收集情况。</p>
+    </section>
+  </main>
+  <footer>祝你在光遇世界中收集到所有光翼！</footer>
+</body>
+</html>

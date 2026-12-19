@@ -6,6 +6,7 @@ import { renderWingImage } from '../gen/gen_image_pptr'
 import {
   getSharedAssetPathByBaseDir,
   getSharedPortalDirByBaseDir,
+  getSharedTransparentLogoPathByBaseDir,
   isFontConfigError,
   resolveRuntimeFontPath,
   SHARED_ASSET_FILES,
@@ -20,6 +21,8 @@ export function registerPptrCommand(ctx: Context, config: Config, wingMapManager
     .alias('awa_query_guangyi')
     .alias('aqgp')
     .alias('awa_query_guangyi_pptr')
+    .alias('查询光翼-puppeteer')
+    .alias('awa-query-guangyi-puppeteer')
     .action(async ({ session }, skyPlayerId) => {
       if (!skyPlayerId) {
         await session.send(`${h.quote(session.messageId)}请提供光遇角色ID，用法: 查询光翼 <角色ID>`)
@@ -78,8 +81,9 @@ export function registerPptrCommand(ctx: Context, config: Config, wingMapManager
           }
         }
 
-        const backgroundImagePath = getSharedAssetPathByBaseDir(ctx.baseDir, config.assetRootPath, SHARED_ASSET_FILES.backgroundImagePath.target)
-        const portalIconsPathStr = getSharedPortalDirByBaseDir(ctx.baseDir, config.assetRootPath)
+        const backgroundImagePath = getSharedAssetPathByBaseDir(ctx.baseDir, config.assetRootPathSegments, SHARED_ASSET_FILES.backgroundImagePath.target)
+        const portalIconsPathStr = getSharedPortalDirByBaseDir(ctx.baseDir, config.assetRootPathSegments)
+        const logoImagePath = getSharedTransparentLogoPathByBaseDir(ctx.baseDir, config.assetRootPathSegments)
 
         const screenshot = await renderWingImage(
           ctx, skyPlayerId, wingData.wing_buffs, wingMapManager.getWingMap(),
@@ -88,6 +92,7 @@ export function registerPptrCommand(ctx: Context, config: Config, wingMapManager
           config.imageType, config.screenshotQuality,
           config.puppeteerShowPortalIcons, portalIconsPathStr,
           config.puppeteerUseCustomFont ? resolveRuntimeFontPath(ctx, config.puppeteerFontPath, 'Puppeteer') : '',
+          config.showLogo ? logoImagePath : '',
           (message) => logInfo(ctx, config, message),
         )
 

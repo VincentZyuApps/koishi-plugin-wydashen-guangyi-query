@@ -60,10 +60,10 @@ export const usage = `
 <div style="${detailsBodyStyle}">
   <div style="margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: rgba(16, 185, 129, 0.08); border-left: 4px solid #10b981;">
     <ul style="margin: 4px 0; padding-left: 18px; line-height: 1.7;">
-      <li><code>查询光翼 &lt;角色ID&gt;</code>：使用 Puppeteer 渲染并返回光翼收集概览长图。</li>
+      <li><code>查询光翼 &lt;角色ID&gt;</code> 使用 Puppeteer 出图，也可用 <code>查询光翼-puppeteer</code> 或 <code>awa-query-guangyi-puppeteer</code>。</li>
       <li><code>查询光翼-canvas &lt;角色ID&gt;</code>（快捷别名 <code>aqgc</code>）：使用 @napi-rs/canvas 引擎高性能极速渲染。</li>
       <li><code>查询光翼-forward &lt;角色ID&gt;</code>：以合并转发节点形式发送图文消息（仅 OneBot 等支持合并转发的平台有效）。</li>
-      <li><code>查询光翼-text &lt;角色ID&gt;</code>：以纯文本返回光翼收集情况。<b style="color: #f59e0b;">⚠️ 内容有可能超出聊天平台长度限制，建议使用出图指令：<code>查询光翼-pptr &lt;角色ID&gt;</code> / <code>查询光翼-canvas &lt;角色ID&gt;</code>。</b></li>
+      <li><code>查询光翼-text &lt;角色ID&gt;</code> 默认最多返回 2333 字，可通过 <code>textMaxLength</code> 调整为 100 至 99999 的整数。超长时从中间省略，保留末尾署名。<b style="color: #f59e0b;">⚠️ 如遇平台长度限制，可使用 <code>查询光翼-pptr &lt;角色ID&gt;</code> 或 <code>查询光翼-canvas &lt;角色ID&gt;</code> 出图。</b></li>
       <li><code>获取id方法</code>：详细图文指导玩家如何在游戏设置中复制自己的真实角色 ID。</li>
       <li><code>刷新光翼</code>：管理员手动刷新光翼点位映射字典。</li>
     </ul>
